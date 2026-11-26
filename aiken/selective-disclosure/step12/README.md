@@ -160,6 +160,19 @@ The e2e scripts demonstrate an admin rotation: initial spends disclose to mandat
 
 ---
 
+## Benchmarks (measured)
+
+Measured on dev machine with `USERS=2 SPENDS=2 AUDITORS=3 DEPTH=4 AUDITOR_DEPTH=4 SEED=42`.
+
+| Path | Constraints (R1CS / non-linear) | Proof size | Witness | Setup / Fold | Prove / Compress | Verify | Notes |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Groth16 | 42,599 / 34,846 | 192 B × 2 | 2.05 s, 2.03 s | 38.87 s dev ceremony (154,300 KiB RSS) | 23.27 s, 20.42 s (118,976 KiB RSS) | 0.25 s, 0.20 s individual; 0.13 s batch | `ALL 2 PROOFS VALID`; Aiken VK exported |
+| NovaSlim | 41,241 / 34,280 | 832 B × 2 slim | n/a (not separately timed) | 108.91 s, 109.49 s fold | 218.99 s, 222.75 s compress | 0.029 s, 0.013 s | `slim sumcheck proof OK, state chain OK`; no trusted setup |
+
+Artifacts: Groth16 `/tmp/sd_step12_groth16_bench`, NovaSlim `/tmp/sd_step12_novaslim_bench3`.
+
+---
+
 ## E2E artifacts
 
 The Groth16 e2e writes:
