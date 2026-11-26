@@ -16,6 +16,12 @@
 | **Proof size** | 192 B | 192 B (same) |
 | **Extra constraints** | — | ~1K per auditor-tree level |
 
+## Who gives access to auditors
+
+- **Holder/spender gives the disclosure right** for a spend. They choose an active auditor `pk_audit`, encrypt the selected fields (`amount`, recipient address limbs) to that key with shared randomness `r`, and prove in ZK that `pk_audit` is a member of the current `auditor_root`.
+- **Pool admins manage auditor eligibility, not disclosure contents.** An admin action rebuilds the active-set Merkle tree and updates the pool datum's `auditor_root` to add, replace, or remove auditors. This controls which auditors may receive *future* disclosures.
+- **Revocation is forward-looking.** Removing an auditor from the active set prevents new spends from selecting them, but does not prevent that auditor from decrypting past ciphertexts already encrypted to their key. The on-chain admin authority for `auditor_root` updates is pool-specific and not defined by this README.
+
 The cryptographic reveal is unchanged from Step 5/6:
 
 ```
