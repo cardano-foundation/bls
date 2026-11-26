@@ -9,7 +9,7 @@
 This repository demonstrates a complete, production-oriented **selective-disclosure** system for Cardano. It lets a credential holder prove they satisfy complex predicates (age gates, role checks, residency sets) without revealing any underlying data — not their name, not their address, not their credential fields.
 
 **What you get:**
-- **11 progressive steps** from simple predicate proofs to private token lifecycle in the pool
+- **12 progressive steps** from simple predicate proofs to admin-mandated auditor disclosure in the pool
 - **Two proof paths:** Groth16 (192-byte proofs, trusted setup) and Nova IVC (transparent folding, ~0.4–2.5 KiB proofs)
 - **End-to-end scripts** for every step — run `step{N}/groth16_e2e.sh` or `step{N}/novaslim_e2e.sh`
 - **On-chain verifiers** in Aiken for both proof systems
@@ -24,7 +24,8 @@ This repository demonstrates a complete, production-oriented **selective-disclos
 | 5 — Full Audit | Amount + address encrypted | ~33K | 192 B | ~1.2 KiB | ✅ Working e2e |
 | 6 — Batch Pool | N spends in one tx | ~33K × N | 192 B × N | ~1.2 KiB | ✅ Working e2e |
 | 10 — Dynamic Auditors | Auditor from active Merkle set | ~35K | 192 B | ~1.3 KiB | ✅ Working e2e |
-| 11 — Token Lifecycle | Pedersen token commitments in pool | ~58K | 192 B | — | ✅ Working e2e |
+| 11 — Token Lifecycle | Pedersen token commitments in pool | ~58K | 192 B | ~0.9 KiB | ✅ Working e2e |
+| 12 — Admin-Mandated Auditor | Pool admin mandates disclosure auditor | ~35K | 192 B | ~1.3 KiB | ✅ Working e2e |
 | 9 — Recursive | Unbounded spends folded | 8.7K / step | — | ~0.8 KiB | ✅ Scaffold e2e |
 
 **Quick start:**
@@ -59,11 +60,12 @@ This repository demonstrates a complete, production-oriented **selective-disclos
   13. [Step 9: Recursive Proof Aggregation (Nova-Folded Batches)](#step-9-recursive-proof-aggregation-nova-folded-batches)
   14. [Step 10: Dynamic Multi-Auditor Privacy Pool](#step-10-dynamic-multi-auditor-privacy-pool)
   15. [Step 11: Private Token Lifecycle](#step-11-private-token-lifecycle)
-  16. [Runnable e2e Scripts & Timing](#runnable-e2e-scripts--timing)
- 15. [Comparison with CIP proposal: Native Confidential Transfers](#comparison-with-cip-proposal-native-confidential-transfers)
- 16. [Compliance & Auditability](#compliance--auditability)
- 17. [Threat Model & Deployment](#threat-model--deployment)
- 18. [References](#references)
+  16. [Step 12: Admin-Mandated Auditor](#step-12-admin-mandated-auditor)
+  17. [Runnable e2e Scripts & Timing](#runnable-e2e-scripts--timing)
+  18. [Comparison with CIP proposal: Native Confidential Transfers](#comparison-with-cip-proposal-native-confidential-transfers)
+  19. [Compliance & Auditability](#compliance--auditability)
+  20. [Threat Model & Deployment](#threat-model--deployment)
+  21. [References](#references)
 
 ---
 
@@ -1236,7 +1238,7 @@ See [`step6/README.md`](step6/README.md) for the full comparison table and on-ch
 <details>
 <summary><b>Expand</b></summary>
 
-Every step has a `step{N}/` directory of runnable scripts (`aiken/selective-disclosure/step{N}/`) that reproduce the e2e from scratch. Steps 1–8, Step 10 and Step 11 were run to completion and verified (`VALID` / `state chain OK`). Step 9 has a working e2e script and a scaffold circuit; the embedded pairing arithmetic is TODO.
+Every step has a `step{N}/` directory of runnable scripts (`aiken/selective-disclosure/step{N}/`) that reproduce the e2e from scratch. Steps 1–8 and 10–12 have working Groth16/NovaSlim e2e scripts as indicated below. Step 9 has a working e2e script and a scaffold circuit; the embedded pairing arithmetic is TODO.
 
 ```text
 aiken/selective-disclosure/
@@ -1248,9 +1250,10 @@ aiken/selective-disclosure/
 ├── step6/  groth16_e2e.sh   novaslim_e2e.sh   README.md   (Multi-User Batch + Audit)
 ├── step7/  groth16_e2e.sh   novaslim_e2e.sh   README.md   (Revocable Predicate)
 ├── step8/  groth16_e2e.sh   novaslim_e2e.sh   README.md   (Anonymous Delegation)
-├── step9/  groth16_nova_meta_e2e.sh   README.md          (Recursive Aggregation — scaffold)
+├── step9/  groth16_nova_meta_e2e.sh           README.md   (Recursive Aggregation — scaffold)
 ├── step10/ groth16_e2e.sh   novaslim_e2e.sh   README.md   (Dynamic Multi-Auditor)
-└── step11/ groth16_e2e.sh                       README.md   (Private Token Lifecycle)
+├── step11/ groth16_e2e.sh   novaslim_e2e.sh   README.md   (Private Token Lifecycle)
+└── step12/ groth16_e2e.sh   novaslim_e2e.sh   README.md   (Admin-Mandated Auditor)
 ```
 
 Run from the repo root (or anywhere; repo root is auto-detected):
@@ -1281,6 +1284,7 @@ in a table:
 - [`step9/README.md`](step9/README.md) — Recursive Proof Aggregation (Nova-folded batches — research)
 - [`step10/README.md`](step10/README.md) — Dynamic Multi-Auditor Privacy Pool (active-set Merkle tree)
 - [`step11/README.md`](step11/README.md) — Private Token Lifecycle (Pedersen commitments in the pool)
+- [`step12/README.md`](step12/README.md) — Admin-Mandated Auditor (datum-bound disclosure policy)
 
 See those READMEs for the measured numbers rather than repeating them here.
 
@@ -1583,6 +1587,32 @@ the Groth16 proof size remains **192 bytes**.  The NovaSlim slim proof is
 
 See [`step11/README.md`](step11/README.md) for the full design, circuit files,
 and the CIP-113 mapping.
+
+</details>
+
+<details>
+<summary><b>Step 12: Admin-Mandated Auditor (click to expand)</b></summary>
+
+## Step 12: Admin-Mandated Auditor
+
+> **One-line summary:** Step 10's dynamic auditor set, but the pool admin mandates which active auditor receives disclosures. Holders must encrypt to the datum-bound mandated auditor; the circuit proves equality and active-set membership.
+
+Step 10 lets the holder choose any active auditor. Step 12 moves that right to pool policy:
+
+| | Step 10 | **Step 12** |
+|---|---|---|
+| **Disclosure right** | holder selects active auditor | **admin mandates auditor** |
+| **Circuit check** | `pk_audit ∈ auditor_root` | **`pk_audit == mandated_pk_audit` AND `pk_audit ∈ auditor_root`** |
+| **Datum/gate binding** | `auditor_root` | **`auditor_root` + `mandated_pk_audit`** |
+| **Rotation** | active set update | active set and/or mandated-auditor update |
+| **Use case** | holder discretion / jurisdiction choice | compliance policy / assigned regulator |
+
+```bash
+./aiken/selective-disclosure/step12/groth16_e2e.sh
+./aiken/selective-disclosure/step12/novaslim_e2e.sh
+```
+
+See [`step12/README.md`](step12/README.md) for roles, diagrams, circuits, and e2e artifacts.
 
 </details>
 
