@@ -138,7 +138,7 @@ The gate must enforce `pk_audit == mandated_pk_audit == datum.mandated_pk_audit`
 
 ### NovaSlim
 
-NovaSlim uses `state_in/state_out`. The step circuit commits all public values, including `mandated_pk_audit`, into `state_out`, and constrains `pk_audit == mandated_pk_audit`.
+NovaSlim requires `n_pub_in == n_pub_out == 1`, so the step circuit exposes only `state_in` as public input and `state_out` as public output. `mandated_pk_audit` and `auditor_root` are private instance data committed into `state_out`, and the circuit constrains `pk_audit == mandated_pk_audit`.
 
 ---
 

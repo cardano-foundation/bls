@@ -11,7 +11,8 @@ pragma circom 2.0.0;
 //   2. pk_audit is a member of the active-set Merkle tree rooted at auditor_root.
 //   3. state_out commits all per-step public data.
 //
-// Public IVC inputs: state_in, mandated_pk_audit[2], auditor_root.
+// NovaSlim requires n_pub_in == n_pub_out == 1, so mandated_pk_audit and
+// auditor_root are private instance data committed into state_out.
 
 include "bitify.circom";
 include "../PoseidonPreimage/poseidon_bls12_381.circom";
@@ -19,13 +20,19 @@ include "../TwistedElGamal/elgamal_encrypt.circom";
 include "merkle.circom";
 
 template AuditViewkeyAddrMandatedStep(auditorDepth) {
+    // ---- public IVC state ----
     signal input state_in;
+    signal output state_out;
+
+    // ---- formerly public inputs, now private instance data ----
+    signal input mandated_pk_audit[2];
+    signal input auditor_root;
+
+    // ---- private inputs ----
     signal input amount;
     signal input r;
     signal input pk_audit[2];
-    signal input mandated_pk_audit[2];
     signal input recipient_addr;
-    signal input auditor_root;
     signal input auditor_sibling[auditorDepth];
     signal input auditor_direction[auditorDepth];
 
@@ -33,7 +40,6 @@ template AuditViewkeyAddrMandatedStep(auditorDepth) {
     signal C[2];
     signal C_a0[2];
     signal C_a1[2];
-    signal output state_out;
 
     // Admin-mandated disclosure right.
     pk_audit[0] === mandated_pk_audit[0];
@@ -132,4 +138,4 @@ template AuditViewkeyAddrMandatedStep(auditorDepth) {
     state_out <== c10.out;
 }
 
-component main {public [state_in, mandated_pk_audit, auditor_root]} = AuditViewkeyAddrMandatedStep(4);
+component main {public [state_in]} = AuditViewkeyAddrMandatedStep(4);

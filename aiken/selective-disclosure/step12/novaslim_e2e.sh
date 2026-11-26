@@ -64,7 +64,8 @@ PY
   actual="$(python3 - "$usteps/witness.json" <<'PY'
 import json, sys
 w = json.load(open(sys.argv[1]))
-print(w[1])
+# NovaSlim public I/O: [state_in, state_out] for n_pub_in=n_pub_out=1
+print(w[2])
 PY
   )"
   if [ "$expected" != "$actual" ]; then
