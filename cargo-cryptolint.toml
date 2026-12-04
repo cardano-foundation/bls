@@ -71,14 +71,10 @@
 
 # CI policy gates: fail the build if a severity count exceeds the threshold.
 # Use with --baseline to gate on *new* findings only.
-#
-# [ci]
-# deny = 0
-# warn = 10
-# info = 100
-# new_deny = 0
-# new_warn = 5
-# new_info = 50
+[ci]
+new_deny = 0
+new_warn = 0
+new_info = 0
 
 # Allowlist a finding with justification and expiry (YYYY-MM-DD).
 #

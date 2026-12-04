@@ -1,0 +1,23 @@
+name: cargo-cryptolint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  crypto-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install cargo-cryptolint
+        run: cargo install cargo-cryptolint --version 0.16.0 --locked
+      - name: Scan groth16-prover
+        run: cargo-cryptolint --manifest-path groth16-prover/Cargo.toml --baseline cargo-cryptolint.baseline.txt
+      - name: Scan trusted-setup
+        run: cargo-cryptolint --manifest-path clis/trusted-setup/Cargo.toml --baseline cargo-cryptolint.baseline.txt
+      - name: Scan trusted-setup macros
+        run: cargo-cryptolint --manifest-path clis/trusted-setup/macros/Cargo.toml --baseline cargo-cryptolint.baseline.txt
