@@ -204,7 +204,7 @@ fn run_new(args: NewArgs) -> Result<(), Box<dyn Error>> {
     let n_public = 1 + circuit.n_pub_out as usize + circuit.n_pub_in as usize;
 
     // 4. Initialize Phase-2 accumulator
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rngs::OsRng;
     let engine = FftQapEngine::new();
 
     eprintln!("Initializing Phase-2 accumulator (this may take a while)...");
@@ -263,7 +263,7 @@ fn run_contribute(args: ContributeArgs) -> Result<(), Box<dyn Error>> {
     );
 
     // 2. Apply contribution
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rngs::OsRng;
     accumulator
         .contribute(&mut rng)
         .map_err(|e| format!("contribution failed: {e:?}"))?;

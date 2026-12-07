@@ -352,7 +352,7 @@ mod tests {
         let n_domain = 16usize;
         let domain = GeneralEvaluationDomain::<Fr>::new(n_domain).unwrap();
         let order: Vec<Fr> = domain.elements().collect();
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let c = Fr::from(2u64);
 
         // Random degree-<N witness-shaped polynomials.

@@ -68,7 +68,7 @@ pub fn run(args: Args) -> Result<(), Box<dyn Error>> {
         );
 
         let n_public = 1 + circuit.n_pub_out as usize + circuit.n_pub_in as usize;
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine::new();
         let tw = crate::ceremony::ToxicWaste::random(&mut rng);
 
@@ -102,7 +102,7 @@ pub fn run(args: Args) -> Result<(), Box<dyn Error>> {
         );
 
         let n_public = 1 + circuit.n_pub_out as usize + circuit.n_pub_in as usize;
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine::new();
         let (full_pk, vk) = single_party_ceremony_full(&engine, &circuit.l, &circuit.r, &circuit.o, n_public, &mut rng, args.h_scalar);
         (full_pk, vk)

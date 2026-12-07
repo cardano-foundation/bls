@@ -921,7 +921,7 @@ mod tests {
 
     #[test]
     fn test_ratio_proof_roundtrip() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let s = random_nonzero_fr(&mut rng);
 
         let g1 = G1Affine::generator();
@@ -934,7 +934,7 @@ mod tests {
 
     #[test]
     fn test_ratio_proof_wrong_s_fails() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let s = random_nonzero_fr(&mut rng);
         let wrong_s = random_nonzero_fr(&mut rng);
 
@@ -951,7 +951,7 @@ mod tests {
         use crate::engine::FftQapEngine;
         use crate::r1cs::{L, O, R};
 
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine;
 
         let mut ptau = PtauFile::open("test_data/pot4_final.ptau").unwrap();
@@ -1022,7 +1022,7 @@ mod tests {
         use crate::engine::FftQapEngine;
         use crate::r1cs::{L, O, R};
 
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine;
 
         let mut ptau = PtauFile::open("test_data/pot4_final.ptau").unwrap();
@@ -1060,7 +1060,7 @@ mod tests {
         use crate::r1cs::{L, O, R, WITNESS};
         use crate::prover::{NaiveProver, Prover};
 
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine;
 
         let mut ptau = PtauFile::open("test_data/pot4_final.ptau").unwrap();

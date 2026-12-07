@@ -63,7 +63,7 @@ pub fn run(args: Args) -> Result<(), Box<dyn Error>> {
     // ------------------------------------------------------------------
     // 3. Run ceremony
     // ------------------------------------------------------------------
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rngs::OsRng;
     let engine = FftQapEngine::new();
     let (pk, vk) = ceremony(&engine, &circuit.l, &circuit.r, &circuit.o, n_public, &mut rng);
 

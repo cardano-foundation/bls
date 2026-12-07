@@ -40,7 +40,7 @@ fn build_synthetic_large_r1cs(n_wires: u32, n_constraints: u32, sparsity: f64) -
     let n_labels = n_wires as u64;
 
     use rand::Rng;
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rngs::OsRng;
 
     // ── Witness: all ones (satisfies every constraint below) ──
     let witness_vals = vec![1u64; n_wires as usize];

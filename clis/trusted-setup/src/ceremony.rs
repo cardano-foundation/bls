@@ -514,7 +514,7 @@ mod tests {
     #[test]
     fn test_ceremony_random_produces_valid_proof() {
         // Run a random ceremony and prove/verify end-to-end.
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine::new();
 
         let (pk, vk) = ceremony(&engine, &L, &R, &O, 2, &mut rng);
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn test_serialization_roundtrip() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine::new();
 
         let (pk, _vk) = ceremony(&engine, &L, &R, &O, 2, &mut rng);
@@ -569,7 +569,7 @@ mod tests {
 
     #[test]
     fn test_single_party_full_proving_key_basic() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let engine = FftQapEngine::new();
 
         let n_public = 2;

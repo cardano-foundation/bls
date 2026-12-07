@@ -857,7 +857,7 @@ pub fn verify_batch(
     public_inputs: &[PublicInput],
     pvk: &PreparedVerifyingKey,
 ) -> bool {
-    let mut rng = rand::thread_rng();
+    let mut rng = rand::rngs::OsRng;
     let scalars: Vec<Fr> = (0..proofs.len())
         .map(|_| loop {
             let s = Fr::rand(&mut rng);
@@ -1086,7 +1086,7 @@ pub mod native_backend {
         public_inputs: &[PublicInput],
         pvk: &PreparedVerifyingKey,
     ) -> Result<bool, BackendError> {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let scalars: Vec<Fr> = (0..proofs.len())
             .map(|_| loop {
                 let s = Fr::rand(&mut rng);
@@ -1547,7 +1547,7 @@ mod tests {
 
     #[test]
     fn random_circuit_1_constraint_prove_verify() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let circuit = crate::r1cs::random_r1cs_circuit(&mut rng, 1);
 
         let engine = FftQapEngine::new();
@@ -1574,7 +1574,7 @@ mod tests {
 
     #[test]
     fn random_circuit_5_constraints_prove_verify() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let circuit = crate::r1cs::random_r1cs_circuit(&mut rng, 5);
 
         let engine = FftQapEngine::new();
@@ -1601,7 +1601,7 @@ mod tests {
 
     #[test]
     fn random_circuit_dense_sparse_parity_1_constraint() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let circuit = crate::r1cs::random_r1cs_circuit(&mut rng, 1);
 
         let engine = FftQapEngine::new();
@@ -1618,7 +1618,7 @@ mod tests {
 
     #[test]
     fn random_circuit_dense_sparse_parity_5_constraints() {
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rngs::OsRng;
         let circuit = crate::r1cs::random_r1cs_circuit(&mut rng, 5);
 
         let engine = FftQapEngine::new();

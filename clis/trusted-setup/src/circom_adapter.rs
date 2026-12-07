@@ -851,7 +851,7 @@ mod tests {
     /// `fr_to_le_bytes` bug also corrupted `.r1cs` coefficients).
     #[test]
     fn test_r1cs_to_bytes_roundtrip_preserves_coefficients() {
-        let circuit = crate::r1cs::random_r1cs_circuit(&mut rand::thread_rng(), 4);
+        let circuit = crate::r1cs::random_r1cs_circuit(&mut rand::rngs::OsRng, 4);
         let bytes = r1cs_to_bytes(&circuit);
         let (_header, constraints) = parse_r1cs_raw(&bytes).unwrap();
         assert_eq!(constraints.len(), 4);

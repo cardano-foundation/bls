@@ -201,7 +201,7 @@ mod tests {
         AffineRepr, CurveGroup, VariableBaseMSM,
     };
     use ark_ff::{Field, One, UniformRand, Zero};
-    use rand::thread_rng;
+    use rand::rngs::OsRng;
 
     #[test]
     fn version_and_flavor_sanity() {
@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn scalar_byte_order_roundtrip() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         for _ in 0..64 {
             let fr = Fr::rand(&mut rng);
             let bytes = fr_to_bls(&fr);
@@ -235,7 +235,7 @@ mod tests {
 
     #[test]
     fn point_byte_order_g1() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         for _ in 0..16 {
             let p = G1Projective::rand(&mut rng).into_affine();
             let bytes = g1_to_bytes(&p);
@@ -249,7 +249,7 @@ mod tests {
 
     #[test]
     fn point_byte_order_g2() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         for _ in 0..16 {
             let p = G2Projective::rand(&mut rng).into_affine();
             let bytes = g2_to_bytes(&p);
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn g1_msm_cross_validates_against_arkworks() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         for n in [1, 2, 4, 64, 256] {
             let bases: Vec<G1Affine> = (0..n)
                 .map(|_| G1Projective::rand(&mut rng).into_affine())
@@ -281,7 +281,7 @@ mod tests {
 
     #[test]
     fn g2_msm_cross_validates_against_arkworks() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         for n in [1, 2, 4, 32, 128] {
             let bases: Vec<G2Affine> = (0..n)
                 .map(|_| G2Projective::rand(&mut rng).into_affine())
@@ -299,7 +299,7 @@ mod tests {
 
     #[test]
     fn g1_msm_handles_infinity_base() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         let ident = G1Affine::identity();
         let p = G1Projective::rand(&mut rng).into_affine();
         let one = Fr::one();
@@ -312,7 +312,7 @@ mod tests {
 
     #[test]
     fn pairing_batch_cross_validates_against_arkworks() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
 
         // e(P,Q) * e(-P,Q) must be the identity
         for _ in 0..2 {
@@ -359,7 +359,7 @@ mod tests {
     #[test]
     fn ntt_cross_validates_against_ark_radix2_fft() {
         use ark_poly::{EvaluationDomain, Radix2EvaluationDomain};
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         for n in [1usize, 2, 4, 16, 256, 1024, 4096] {
             let orig: Vec<Fr> = (0..n).map(|_| Fr::rand(&mut rng)).collect();
             let domain = Radix2EvaluationDomain::<Fr>::new(n).unwrap();
@@ -387,7 +387,7 @@ mod tests {
     #[test]
     fn msm_rejects_length_mismatch() {
         use ark_ff::One;
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         let p = G1Projective::rand(&mut rng).into_affine();
         let q = G2Projective::rand(&mut rng).into_affine();
 
@@ -405,7 +405,7 @@ mod tests {
 
     #[test]
     fn pairing_rejects_length_mismatch() {
-        let mut rng = thread_rng();
+        let mut rng = OsRng;
         let p = G1Projective::rand(&mut rng).into_affine();
         let q = G2Projective::rand(&mut rng).into_affine();
 
