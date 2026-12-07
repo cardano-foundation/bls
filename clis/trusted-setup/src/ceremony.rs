@@ -20,7 +20,7 @@ use ark_ff::{Field, PrimeField};
 use ark_poly::Polynomial;
 use ark_serialize::{CanonicalDeserialize, CanonicalSerialize};
 use ark_std::{vec::Vec, One, Zero};
-use rand::RngCore;
+use rand::{CryptoRng, RngCore};
 
 use crate::engine::QapEngine;
 
@@ -38,7 +38,7 @@ pub struct ToxicWaste {
 
 impl ToxicWaste {
     /// Generate random toxic waste from a cryptographically secure RNG.
-    pub fn random<R: RngCore>(rng: &mut R) -> Self {
+    pub fn random<R: RngCore + CryptoRng>(rng: &mut R) -> Self {
         // rejection-sample until we get non-zero values that are pairwise distinct
         let mut scalars = [Fr::zero(); 5];
         loop {
@@ -175,7 +175,7 @@ pub fn ceremony<E: QapEngine, T: Copy + Into<Fr>, L: AsRef<[T]>, R: AsRef<[T]>, 
     r: &[R],
     o: &[O],
     n_public: usize,
-    rng: &mut impl RngCore,
+    rng: &mut (impl RngCore + CryptoRng),
 ) -> (ProvingKey, VerifyingKey) {
     // 1. Generate random toxic waste
     let tw = ToxicWaste::random(rng);
@@ -264,7 +264,7 @@ pub fn single_party_ceremony_full<E: QapEngine, T: Copy + Into<Fr>, L: AsRef<[T]
     r: &[R],
     o: &[O],
     n_public: usize,
-    rng: &mut impl RngCore,
+    rng: &mut (impl RngCore + CryptoRng),
     use_h_scalar: bool,
 ) -> (FullProvingKey, VerifyingKey) {
     let tw = ToxicWaste::random(rng);
