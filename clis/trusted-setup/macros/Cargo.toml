@@ -3,6 +3,8 @@ name = "trusted-setup-macros"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+repository = "https://github.com/cardano-foundation/bls"
+readme = "../README.md"
 description = "Byte-layout single-source-of-truth derive for the native backend FFI"
 
 [lib]
