@@ -21,3 +21,9 @@ jobs:
         run: cargo-cryptolint --manifest-path clis/trusted-setup/Cargo.toml --baseline cargo-cryptolint.baseline.txt
       - name: Scan trusted-setup macros
         run: cargo-cryptolint --manifest-path clis/trusted-setup/macros/Cargo.toml --baseline cargo-cryptolint.baseline.txt
+      - name: PQC inventory (groth16-prover)
+        run: cargo-cryptolint --manifest-path groth16-prover/Cargo.toml --inventory --no-fail
+      - name: PQC inventory (trusted-setup)
+        run: cargo-cryptolint --manifest-path clis/trusted-setup/Cargo.toml --inventory --no-fail
+      - name: PQC inventory (trusted-setup macros)
+        run: cargo-cryptolint --manifest-path clis/trusted-setup/macros/Cargo.toml --inventory --no-fail
