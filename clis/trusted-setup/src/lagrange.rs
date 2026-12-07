@@ -266,39 +266,7 @@ mod tests {
     use crate::r1cs::random_sparse_r1cs_circuit;
     use ark_ff::UniformRand;
     use ark_poly::{DenseUVPolynomial, Polynomial};
-    use rand::RngCore;
-
-    /// A tiny deterministic RNG so the fixture tests are reproducible.
-    #[derive(Clone)]
-    struct XorShiftRng(u64);
-    impl XorShiftRng {
-        fn next(&mut self) -> u64 {
-            let mut x = self.0;
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            self.0 = x;
-            x
-        }
-    }
-    impl RngCore for XorShiftRng {
-        fn next_u32(&mut self) -> u32 {
-            self.next() as u32
-        }
-        fn next_u64(&mut self) -> u64 {
-            self.next()
-        }
-        fn fill_bytes(&mut self, dest: &mut [u8]) {
-            for chunk in dest.chunks_mut(8) {
-                let bytes = self.next().to_le_bytes();
-                chunk.copy_from_slice(&bytes[..chunk.len()]);
-            }
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
-            self.fill_bytes(dest);
-            Ok(())
-        }
-    }
+    use rand::{rngs::StdRng, SeedableRng};
 
     fn sparse(dense: &[Vec<Fr>]) -> Vec<Vec<(u32, Fr)>> {
         dense
@@ -381,7 +349,7 @@ mod tests {
         let tau = Fr::from(3u64);
         let delta = Fr::from(13u64);
 
-        let mut rng = XorShiftRng(0xC0FFEE);
+        let mut rng = StdRng::seed_from_u64(0xC0FFEE);
         let circuit = random_sparse_r1cs_circuit(&mut rng, n_constraints, 3);
 
         let (l_poly, r_poly, o_poly) = build_witness_polys_sparse(

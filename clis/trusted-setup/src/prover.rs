@@ -1155,6 +1155,7 @@ mod tests {
     use super::*;
     use crate::engine::{DenseQapEngine, FftQapEngine};
     use crate::r1cs::{L, O, R, WITNESS};
+    use rand::{rngs::StdRng, SeedableRng};
 
     fn toxic_waste() -> (Fr, Fr, Fr, Fr, Fr) {
         (
@@ -1637,42 +1638,6 @@ mod tests {
     // Item (o): richer randomized R1CS fixtures + engine parity assertions
     // ------------------------------------------------------------------
 
-    /// A tiny deterministic RNG (xorshift64) so randomized-fixture tests are
-    /// reproducible: same seed → same circuit, regardless of platform or
-    /// test scheduling.
-    #[derive(Clone)]
-    struct XorShiftRng(u64);
-
-    impl XorShiftRng {
-        fn next(&mut self) -> u64 {
-            let mut x = self.0;
-            x ^= x << 13;
-            x ^= x >> 7;
-            x ^= x << 17;
-            self.0 = x;
-            x
-        }
-    }
-
-    impl rand::RngCore for XorShiftRng {
-        fn next_u32(&mut self) -> u32 {
-            self.next() as u32
-        }
-        fn next_u64(&mut self) -> u64 {
-            self.next()
-        }
-        fn fill_bytes(&mut self, dest: &mut [u8]) {
-            for chunk in dest.chunks_mut(8) {
-                let bytes = self.next().to_le_bytes();
-                chunk.copy_from_slice(&bytes[..chunk.len()]);
-            }
-        }
-        fn try_fill_bytes(&mut self, dest: &mut [u8]) -> Result<(), rand::Error> {
-            self.fill_bytes(dest);
-            Ok(())
-        }
-    }
-
     /// Directly re-check every constraint `(L·w)·(R·w) == (O·w)` on the
     /// generated dense matrices — independent of any QAP engine.
     fn assert_circuit_satisfied(circuit: &crate::r1cs::Circuit) {
@@ -1717,7 +1682,7 @@ mod tests {
         let sizes = [1usize, 6, 14]; // min, non-power-of-2, max
         for &n in &sizes {
             for seed in 0..3u64 {
-                let mut rng = XorShiftRng(seed * 1_000_003 + n as u64);
+                let mut rng = StdRng::seed_from_u64(seed * 1_000_003 + n as u64);
                 let circuit = crate::r1cs::random_sparse_r1cs_circuit(&mut rng, n, 3);
 
                 assert_circuit_satisfied(&circuit);
@@ -1748,7 +1713,7 @@ mod tests {
         // sweep above already covers n = 14.
         for &n in &[3usize, 6, 9] {
             for seed in 0..2u64 {
-                let mut rng = XorShiftRng(seed * 7 + n as u64);
+                let mut rng = StdRng::seed_from_u64(seed * 7 + n as u64);
                 let circuit = crate::r1cs::random_sparse_r1cs_circuit(&mut rng, n, 3);
 
                 let prover = PippengerProver::new();
@@ -1786,7 +1751,7 @@ mod tests {
         // same FFT engine, so the two proofs must be bit-for-bit identical.
         for &n in &[2usize, 5, 11] {
             for seed in 0..3u64 {
-                let mut rng = XorShiftRng(seed * 131 + n as u64);
+                let mut rng = StdRng::seed_from_u64(seed * 131 + n as u64);
                 let circuit = crate::r1cs::random_sparse_r1cs_circuit(&mut rng, n, 3);
 
                 let engine = FftQapEngine::new();
@@ -1860,7 +1825,7 @@ mod tests {
 
     #[test]
     fn test_lagrange_h_matches_monomial_random_sparse() {
-        let mut rng = XorShiftRng(0xBEEF);
+        let mut rng = StdRng::seed_from_u64(0xBEEF);
         for &n in &[1usize, 6, 14] {
             let circuit = crate::r1cs::random_sparse_r1cs_circuit(&mut rng, n, 3);
             assert_lagrange_h_matches_monomial(&circuit, crate::ceremony::ToxicWaste::deterministic());
@@ -2112,7 +2077,7 @@ mod tests {
     #[test]
     #[cfg(feature = "native")]
     fn native_prover_matches_cpu_random_sparse_circuits() {
-        let mut rng = XorShiftRng(0xCAFE);
+        let mut rng = StdRng::seed_from_u64(0xCAFE);
         for &n in &[1usize, 5, 14] {
             let circuit = crate::r1cs::random_sparse_r1cs_circuit(&mut rng, n, 3);
             let engine = FftQapEngine::new();
