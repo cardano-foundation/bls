@@ -24,6 +24,8 @@
 "secret-lifecycle/hardcoded-secret" = "warn"
 "insecure-tls/weak-protocol" = "warn"
 "pqc/classical-algorithm" = "warn"
+"pqc/broken-algorithm" = "deny"
+"pqc/stateful-hash-signature" = "warn"
 "ffi-crypto/openssl-weak-symbol" = "warn"
 "import-blocklist/banned-crate" = "warn"
 "crypto-catalog/primitive" = "info"
