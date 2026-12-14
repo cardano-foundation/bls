@@ -6,7 +6,7 @@
 >
 > After the sprint we turn to the production **trusted-setup ceremony** — why the scalars must be secret, how a known `τ` becomes a forgery factory, and how a multi-party MPC ceremony keeps `τ` unknown forever — and we run the production-shaped Groth16 E2E.
 >
-> We then review Nova in this repo (Impl 9 = NIFS + Groth16 compression, the last in-tree impl that still uses a trusted setup) and run it E2E. Finally, we run both zkVMs (OpenVM, Jolt) E2E and close with a solid comparison table.
+> We then review **Nova** in this repo (Impl 9 = NIFS + Groth16 compression, the last in-tree impl that still uses a trusted setup) and run it E2E. Finally, we run both **zkVMs** (OpenVM, Jolt) E2E and close with a solid comparison table.
 >
 > We're writing this document the same way we built the code: **section by section.** Right now you're reading through Implementations 2 through 7 in full. Each section is self-contained, so you can jump in anywhere.
 
@@ -36,12 +36,18 @@
 - [The ceremony in our repository](#the-ceremony-in-our-repository)
 - [E2E: production-shaped Groth16 (the sprint's end state)](#e2e-production-shaped-groth16-the-sprints-end-state)
 
-**Part Three — Nova (the last trusted-setup impl) and zkVMs**
+**Part Three — Nova (the last trusted-setup impl)**
 
 - [Nova vs Groth16 — the folding trick, up close](#nova-vs-groth16--the-folding-trick-up-close)
 - [E2E: Nova Impl 9 (the last in-tree impl that still uses a trusted setup)](#e2e-nova-impl-9-the-last-in-tree-impl-that-still-uses-a-trusted-setup)
+
+**Part Four — zkVMs**
+
 - [E2E: zkVMs (OpenVM and Jolt) — the no-circuit alternative](#e2e-zkvms-openvm-and-jolt--the-no-circuit-alternative)
 - [The landscape beyond Groth16 — where Nova fits](#the-landscape-beyond-groth16--where-nova-fits)
+
+**Farewell**
+
 - [Farewell — and what's next](#farewell--and-whats-next)
 
 ---
