@@ -141,12 +141,12 @@ The codebase organizes its growth into a ladder of implementations. Each rung ke
 | Impl | Engine | Prover | What it fixes | Status |
 |------|--------|--------|---------------|--------|
 | 1 | `DenseQapEngine` | `NaiveProver` | Baseline: Lagrange + dense polynomials + scalar-by-scalar MSM | [done] Installment 1 |
-| 2 | `FftQapEngine` | `NaiveProver` | Polynomial ops O(n²) → O(n log n); unlocks any circuit size | [done] **this section** |
-| 3 | `FftQapEngine` | `PippengerProver` | Proof assembly O(n) → O(n log n) batched MSM | [done] **this section** |
-| 4 | Circom adapter `.r1cs`/`.wtns` | — | Consume real circuits instead of hard-coded matrices | [done] **this section** |
-| 5 | Full proving key + on-the-fly QAP | — | Drops the per-proof QAP, makes a ceremony meaningful | [done] this section |
-| 6 | Sparse matrices | — | Memory O(n²) → O(#non-zero entries) | [done] this section |
-| 7 | h-query scalar compression | — | Cuts proving-key size & drops the h MSM | [done] this section |
+| 2 | `FftQapEngine` | `NaiveProver` | Polynomial ops O(n²) → O(n log n); unlocks any circuit size | [done] Implementation 2 — FFT |
+| 3 | `FftQapEngine` | `PippengerProver` | Proof assembly O(n) → O(n log n) batched MSM | [done] Implementation 3 — Pippenger MSM |
+| 4 | Circom adapter `.r1cs`/`.wtns` | — | Consume real circuits instead of hard-coded matrices | [done] Implementation 4 — Circom adapter |
+| 5 | Full proving key + on-the-fly QAP | — | Drops the per-proof QAP, makes a ceremony meaningful | [done] Implementation 5 — on-the-fly QAP |
+| 6 | Sparse matrices | — | Memory O(n²) → O(#non-zero entries) | [done] Implementation 6 — sparse matrices |
+| 7 | h-query scalar compression | — | Cuts proving-key size & drops the h MSM | [done] Implementation 7 — h-query compression |
 
 The same seven rungs, pictured as a ladder — every rung below feeds the one above:
 
@@ -170,9 +170,9 @@ Every later rung builds on the one before it, and all of them keep Implementatio
 
 ## Implementation 2 — FFT
 
-The goal, in one sentence: **replace the O(n²) polynomial bookkeeping of Implementation 1 with FFT, so that a circuit the dense engine could never even build becomes a routine 5-second prove.**
+The goal, in one sentence: **replace the O(n²) polynomial bookkeeping of Implementation 1 with FFT, so that a circuit the dense engine could never even build becomes a routine proving job.**
 
-> **What we're improving:** polynomial arithmetic — every `u_i(τ)`, every product `l·r`, every quotient division paid O(n²) because the code walked monomials one by one.
+> **What we're improving:** polynomial arithmetic — every `u_i(x)`, every product `l·r`, every quotient division paid O(n²) because the code walked monomials one by one.
 > **The idea:** work in the Lagrange basis over a roots-of-unity domain so that evaluation, multiplication, and division all collapse to pointwise O(N) operations — each backed by an O(N log N) FFT or IFFT.
 > **Why it's reasonable:** the DFT is the unique linear isomorphism between coefficient and evaluation forms, and roots-of-unity give it the butterfly structure that makes it O(N log N); no approximation, no new algebra, just a change of basis.
 
@@ -223,7 +223,7 @@ flowchart LR
 
 Note the price difference on the bottom two rows — *that* is the win Implementation 2 harvests.
 
-**Ingredient 2: pick the right points.** The FFT is fast specifically because it evaluates at very special points: the **N-th roots of unity** — the N numbers `ω⁰, ω¹, …, ω^{N−1}` in our field with the property that `ω^N = 1`. Their beauty is algebra: because they close under multiplication (`ω^i · ω^j = ω^{i+j mod N}`), evaluating a polynomial at all of them can be shared and reused — that sharing is precisely where the log factor comes from. (Rest assured: over BLS12-381's scalar field there are roots of unity of every power-of-two size we will ever need, up to 2²⁵⁵.)
+**Ingredient 2: pick the right points.** The FFT is fast specifically because it evaluates at very special points: the **N-th roots of unity** — the N numbers `ω⁰, ω¹, …, ω^{N−1}` in our field with the property that `ω^N = 1`. Their beauty is algebra: because they close under multiplication (`ω^i · ω^j = ω^{i+j mod N}`), evaluating a polynomial at all of them can be shared and reused — that sharing is precisely where the log factor comes from. (Rest assured: over BLS12-381's scalar field there are roots of unity of every power-of-two size we will ever need, up to 2³² — the scalar field's full 2-adicity.)
 
 For a circuit with `n` constraints we:
 
@@ -239,9 +239,9 @@ Everything downstream now falls out of these two choices:
 
 - **The quotient uses a vanishing-poly division.** `T(x) = x^N − 1` is a "vanishing polynomial" over our domain, and dividing by it has a dedicated fast routine (`divide_by_vanishing_poly`). Combined with the FFT-based product `l·r` (pointwise, O(N)), the whole quotient step drops from quadratic to O(N log N).
 
-That's the whole optimization. Nothing about the *proof* changes — same witness, same QAP identity, same A/B/C, same pairing check. We only changed *where we stand* and *how we compute*. It deserves emphasis:
+That's the whole optimization. Nothing about the *proof system* changes — same witness, same QAP identity, same `A/B/C` shape, same pairing check. We only changed *where we stand* (the evaluation domain, so the concrete proof bytes differ) and *how we compute*. It deserves emphasis:
 
-> **Implementation 2 is not a different proof system. It is the same proof system with cheaper machinery.** Swapping the engine does not change a single proof that Installment 1 verified — it changes the price of producing it.
+> **Implementation 2 is not a different proof system. It is the same proof system with cheaper machinery.** Swapping the engine does not change the statements the system can prove — it changes the coordinate domain (hence the proof bytes) and the price of producing them.
 
 ### The code change is one word
 
@@ -279,10 +279,10 @@ cd groth16-prover
 cargo run --release --features bins --bin print_qap_engines
 ```
 
-This prints the dense QAP (constraint points `{0,1,2}`) and the FFT QAP (domain size 4, roots of unity) for the 3-constraint multiplier circuit, then the two target polynomials. Note the shapes:
+This prints the dense QAP (constraint points `{0,1,2}`) and the FFT QAP (domain size 4, roots of unity) for the 3-constraint multiplier circuit, then the two target polynomials. It closes with a parity section that will (correctly) report mismatches — the two engines interpolate over *different* domains, as the "different proofs" subsection above explains. Note the shapes:
 
 - dense: `T(x)` printed with degree 3, coefficients `["", "2", "…510", "1"]` — a real product `(x)(x−1)(x−2)`, ending in `1`;
-- FFT: `T(x)` printed with degree 4, coefficients `["…512", "", "", "", "1"]` — read as `x⁴ − 1`, two non-zero terms (the silent `"…512"` entries are `-1` / `0` printed as field elements).
+- FFT: `T(x)` printed with degree 4, coefficients `["…512", "", "", "", "1"]` — read as `x⁴ − 1`, two non-zero terms (the silent `"…512"` entry is `-1`, the empty strings are `0`, both printed as field elements).
 
 Two different `T`, two different worlds — both perfectly fine.
 
@@ -304,7 +304,7 @@ Let's be honest about what this shows: **on a 3-constraint toy, the FFT path is 
 
 **3. Prove the same statement through both engines end-to-end.**
 
-Use the deterministic on-the-fly ceremony (no proving key) — each engine generates its own ceremony with the *same* scalars, so the comparison is apples-to-apples:
+Use the deterministic dev toxic waste (no proving key) — each engine uses the *same* fixed scalars, so the comparison is apples-to-apples:
 
 ```bash
 cd circom/SumOfProducts
@@ -337,6 +337,7 @@ Now run a proper FFT ceremony (the real thing, via `ceremony-dev`), then ask the
 
 ```bash
 TS=../../clis/trusted-setup/target/release/trusted-setup
+G=../../clis/groth16/target/release/groth16
 cd circom/SumOfProducts
 
 # FFT ceremony → /tmp/sop.pk (and a matching verifying key)
@@ -381,17 +382,18 @@ Now the payoff. Point the two engines at the membership circuit and watch:
 
 ```bash
 cd circom/PoseidonMerkle
+G=../../clis/groth16/target/release/groth16
 
 # Implementation 2 machinery (FFT, naive scalar path) on a real circuit:
-groth16 prove --circuit poseidon_merkle_depth2.r1cs \
+$G prove --circuit poseidon_merkle_depth2.r1cs \
               --witness witness.wtns \
               --engine fft --prover naive --qap-not-on-fly \
               --out /tmp/pm.proof
-groth16 verify --proof /tmp/pm.proof --public /tmp/pm.pub
+$G verify --proof /tmp/pm.proof --public /tmp/pm.pub
 # → Verification result: VALID
 
 # Now retry the same statement with the dense engine:
-groth16 prove --circuit poseidon_merkle_depth2.r1cs \
+$G prove --circuit poseidon_merkle_depth2.r1cs \
               --witness witness.wtns \
               --engine dense --out /tmp/x.proof
 # → thread 'main' panicked ... DenseQapEngine supports 1-14 constraints, got 1911
@@ -408,7 +410,7 @@ On this tutorial's machine (single core, `--release`), one run looked like this:
 | FFT engine, scalar path (Impl 2) | works — ~15 ms/proof | works — ~27 s, proof VALID |
 | ceremony `ceremony-dev --sparse` | instant | ~2 s |
 
-(The toy rows come from `benchmark_provers` in drill 2 — its hard-coded 3-gate multiplier. Our 5-gate `SumOfProducts` sits in the same millisecond band, as you saw in drills 3–4.)
+(The toy rows come from `benchmark_provers` in drill 2 — its hard-coded 3-gate multiplier. Our 5-gate `SumOfProducts` sits in the same millisecond band, and drills 3–4 prove it round-trips to `VALID`.)
 
 Read that table like a story. At toy scale the FFT engine is a hair slower than dense, and nobody cares. At two thousand constraints the dense engine is not slower — it has **stopped existing** — while the FFT engine calmly produces a valid proof in ~27 s on this laptop. The reference machine in the README clocks the same shape at a friendlier ~7 s for the comparable 1,107-constraint circuit, and by the time we've climbed Implementations 5–7 the same 1.9K-constraint proof drops to well under a second there. That gap — "impossible" on the left side of the table, "routine" on the right — is precisely the O(n²) → O(n log n) curve we sketched in [The idea](#the-idea), showing up in the real world.
 
