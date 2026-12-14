@@ -694,8 +694,8 @@ Reading it:
 - **bytes 0–3** — magic `"r1cs"`;
 - **bytes 4–7** — file-format version (1);
 - **bytes 8–11** — number of sections (3);
-- **bytes 12–19** — first section: type 2 (constraints), 672 bytes;
-- **byte 24 onward** — constraint 0's `L` row: `1` term, wire `2`, coefficient `1`, and so on.
+- **bytes 12–23** — first section header: type 2 (constraints) and a 64-bit size of 672 bytes;
+- **byte 24 onward** — the constraints payload: constraint 0's `L` row starts with `1` term, wire `2`, coefficient `−1` (stored as `p − 1`), and so on.
 
 The three sections of a `.r1cs`:
 
@@ -705,18 +705,18 @@ The three sections of a `.r1cs`:
 | 2 | **Constraints** — one per constraint: three sparse vectors, each a list of `(wire, coefficient)` pairs | 672 B | The bulk of the file |
 | 3 | **Wire labels** — human-readable signal names | 112 B | The adapter ignores them |
 
-And how the sections actually sit inside the toy file — a serial run of three variable-length chunks behind an 8-byte header:
+And how the sections actually sit inside the toy file — a serial run of three variable-length chunks, each prefixed by a 12-byte (type `u32` + size `u64`) header:
 
 ```mermaid
 flowchart LR
-    M["'r1cs' · version 1 · 3 sections<br/>bytes 0–11"] --> S2["constraints section · type 2<br/>672 bytes · bytes 12–695"]
-    S2 --> S1["header section · type 1<br/>64 bytes · bytes 696–759"]
-    S1 --> S3["labels section · type 3<br/>112 bytes · bytes 760–895"]
+    M["'r1cs' · version 1 · 3 sections<br/>bytes 0–11"] --> S2["type 2 header (bytes 12–23)<br/>+ 672 B constraints (bytes 24–695)"]
+    S2 --> S1["type 1 header (bytes 696–707)<br/>+ 64 B header payload (bytes 708–771)"]
+    S1 --> S3["type 3 header (bytes 772–783)<br/>+ 112 B labels (bytes 784–895)"]
 ```
 
 The `.wtns` is the same idea with two sections: a header (field size, prime, `n_wires`) and the raw witness values (one 32-byte little-endian field element per wire). Sections may appear in any order — in this file the constraints come first, the header second, the labels last — and the adapter reads them whichever way they arrive.
 
-The parser also explains the memory math you'll meet again in Implementation 6: `CircomCircuit` keeps the matrices **densely** (`Vec<Vec<Fr>`, constraints × wires). The toy's 896-byte file becomes a 5×14 dense matrix; the Poseidon circuit's 260 KB file becomes a **1914 × 1914 × 3 ≈ 352 MB** of field elements in RAM. That number will matter two sections from now.
+The parser also explains the memory math you'll meet again in Implementation 6: `CircomCircuit` keeps the matrices **densely** (`Vec<Vec<Fr>>`, constraints × wires). The toy's 896-byte file becomes a 5×14 dense matrix; the Poseidon circuit's 260 KB file becomes **1911 × 1914 × 3 ≈ 351 MB** of field elements in RAM. That number will matter two sections from now.
 
 ### The code change: a parser behind the same traits
 
@@ -741,8 +741,8 @@ let (proof, public) = prover.prove(
 
 The parity guarantee: the parsed toy matrices are bit-for-bit the hard-coded Rust arrays, so the downstream proof is identical until an *optimization* changes it. Two demonstrations:
 
-- `cargo run --release --features bins --bin print_circom_proof` — proves the parsed multiplier with `DenseQapEngine` + `NaiveProver` and with `DenseQapEngine` + `PippengerProver`, and asserts **A, B, C, V match the hard-coded circuit's proof exactly** (the FFT engine produces a different-but-valid proof, as we know from Implementation 2);
-- `cargo test circom_adapter` — the parser's unit suite builds synthetic `.r1cs` / `.wtns` byte streams and asserts every parsed entry matches `L`, `R`, `O`, `WITNESS`.
+- `cargo run --release --features bins --bin print_circom_proof` (from `groth16-prover/`) — proves the parsed multiplier with `DenseQapEngine` + `NaiveProver`, `FftQapEngine` + `NaiveProver`, and `DenseQapEngine` + `PippengerProver`; asserts the dense and Pippenger proofs match the hard-coded circuit's proof exactly, and verifies the FFT proof separately (different bytes, still valid — as we know from Implementation 2);
+- `cd clis/trusted-setup && cargo test circom_adapter` — the parser's unit suite builds synthetic `.r1cs` / `.wtns` byte streams and asserts every parsed entry matches `L`, `R`, `O`, `WITNESS` (plus dense-vs-sparse parity).
 
 ### Try it yourself — your own circuit, zero Rust edits
 
@@ -776,7 +776,7 @@ Using on-the-fly QAP construction (Implementation 5)
 Proof generated successfully.
 ```
 
-Now point the other machinery at these same two files — `--engine dense`, `--prover naive`, `--qap-not-on-fly`, a `ceremony-dev` key, `--sparse`. Every one of them verifies. That is the point: **one compile, one witness, and every implementation in this document consumes the result unchanged.** Before this rung, adding that circuit meant hand-typing three matrices into Rust and recompiling.
+Now point the other machinery at these same two files: the scalar path (`--qap-not-on-fly`, either engine, no key), or a `ceremony-dev` key (optionally `--sparse`) proved against with the default FFT engine. Every *coherent* configuration verifies. The one rule, straight from Implementation 2: a ceremony key is always built with the FFT QAP, so pair it with `--engine fft` (the default) — `--engine dense` against a ceremony key is a coordinate mismatch and fails the pairing check. That is the point: **one compile, one witness, and every implementation in this document consumes the result unchanged.** Before this rung, adding that circuit meant hand-typing three matrices into Rust and recompiling.
 
 > **A note on numbering.** The CLI prints "legacy scalar-based QAP construction (Implementation 4)" for the `--qap-not-on-fly` path. In the README's bundled view, "Implementation 4" is the adapter *plus* the scalar QAP path. In this document we separate the two concerns — where the R1CS comes from (this section) and how the QAP is consumed (Implementation 5). Same code, same history, two ways of slicing it; the sprint table at the top is our slice.
 
@@ -1032,7 +1032,7 @@ The toy's gap is larger because the on-the-fly overhead is negligible for 8 wire
 
 Both remaining bottlenecks are now visible in the open:
 
-- **Memory is still dense.** The `CircomCircuit` matrices are `n_constraints × n_wires` — 352 MB for Poseidon, ~200 GiB for Blake2b-224. On-the-fly fixed the *QAP* blow-up; Implementation 6 keeps the `.r1cs` sparsity and fixes the *matrix* blow-up, and it's why the 79K-constraint circuit becomes practically provable.
+- **Memory is still dense.** The `CircomCircuit` matrices are `n_constraints × n_wires` — 351 MB for Poseidon, ~200 GiB for Blake2b-224. On-the-fly fixed the *QAP* blow-up; Implementation 6 keeps the `.r1cs` sparsity and fixes the *matrix* blow-up, and it's why the 79K-constraint circuit becomes practically provable.
 - **The h-MSM is still the biggest single point cost.** `h_query` is one group element per coefficient of `h`; at Ed25519 scale that MSM alone was ~55% of prove time. Implementation 7 collapses it to a single scalar multiplication.
 
 Implementation 6 attacks the memory; Implementation 7 attacks the h-MSM.
