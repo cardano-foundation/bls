@@ -852,14 +852,15 @@ Move the QAP evaluation **back into the ceremony**, where it belongs, and hand t
 ```rust
 pub struct FullProvingKey {
     pub vk: VerifyingKey,          // alpha·G1, beta·G2, gamma·G2, delta·G2
-    // helper points + the four query vectors the prover MSMs against:
+    // query vectors the prover MSMs against:
     pub a_query:    Vec<G1Affine>, // u_i(τ)·G1                     → drives A
     pub b_g2_query: Vec<G2Affine>, // v_i(τ)·G2                     → drives B
     pub c_query:    Vec<G1Affine>, // δ⁻¹(β·u_i + α·v_i + w_i)(τ)·G1 → drives C
     pub h_query:    Vec<G1Affine>, // δ⁻¹·τʲ·T(τ)·G1                → drives h·G1
     pub l_query:    Vec<G1Affine>, // public-input part of c_query   → drives V
-    // (β·G1 for the C MSM, δ·G1 for arkworks parity, and — only once
-    //  Implementation 7 lands — an optional h_scalar replacing h_query)
+    // (b_g1_query = v_i(τ)·G1 is kept for phase2; β·G1 and δ·G1 for
+    //  arkworks layout parity; Implementation 7 adds an optional
+    //  h_scalar that replaces h_query)
 }
 ```
 
@@ -872,7 +873,7 @@ C = MSM(c_query[private..], witness[private..])  + MSM(h_query, h.coeffs)
 V = MSM(l_query[..n_public],  witness[..n_public])
 ```
 
-The "on-the-fly" half is about the polynomial side. Instead of `build_qap()` materialising every `u_i(x)` and *then* summing `w_i·u_i(x)` into `l(x)` (O(n_vars × domain_size) memory), the prover walks the variables one at a time, runs one IFFT per **column**, and folds `w_i·column_i` straight into `l(x)` — it never holds more than the growing witness polynomials (each O(domain_size)). Same arithmetic, a fraction of the memory.
+The "on-the-fly" half is about the polynomial side. Instead of `build_qap()` materialising every `u_i(x)` and *then* summing `w_i·u_i(x)` into `l(x)` (O(n_vars × domain_size) memory), the prover walks the variables one at a time, runs one IFFT per matrix column (three per variable), and folds `w_i·column_i` straight into `l(x)` (and likewise into `r(x)`, `o(x)`) — it never holds more than the growing witness polynomials plus one O(domain_size) buffer. Same arithmetic, a fraction of the memory.
 
 ```mermaid
 flowchart LR
@@ -934,7 +935,7 @@ $G verify --proof /tmp/i4.proof --public /tmp/i4.pub   # VALID
 $G verify --proof /tmp/i5.proof --public /tmp/i5.pub   # VALID
 ```
 
-And the same trick at 1,911 constraints (each Poseidon run takes a few seconds, but the comparison is the point):
+And the same trick at 1,911 constraints (each Poseidon run takes ~20–30 s, but the comparison is the point):
 
 ```bash
 cd circom/PoseidonMerkle
@@ -945,7 +946,7 @@ $G prove --circuit poseidon_merkle_depth2.r1cs --witness witness.wtns \
 cmp /tmp/pm4.proof /tmp/pm5.proof   # silent = identical, at scale too
 ```
 
-Both verifications report `VALID`. Where the engine swap (Implementation 2) honestly changed the proof bytes because it changed the QAP *domain*, Implementation 5 changes nothing at all — the same statement, proven by the same numbers, priced differently. This is the strongest "same protocol, different machinery" claim in the document so far, because it now covers **four** stacks (dense/scalar, FFT/scalar, dense/FPK, FFT/FPK) all reproducing one proof.
+Both verifications report `VALID`. Where the engine swap (Implementation 2) honestly changed the proof bytes because it changed the QAP *domain*, Implementation 5 changes nothing at all — for a fixed engine, the same statement is proven by the same numbers, priced differently. That gives **two** byte-identical pairs: dense/scalar = dense/FPK and FFT/scalar = FFT/FPK. The engine choice still splits the bytes (dense ≠ FFT, as Implementation 2 showed); the scalar-vs-FPK choice no longer does.
 
 ### Try it yourself — a ceremony key, and a bit of honesty about sizes
 
@@ -1024,7 +1025,7 @@ The toy's gap is larger because the on-the-fly overhead is negligible for 8 wire
 
 ### What it achieves, at scale
 
-- **It removes a quadratic wall from the critical path.** The scalar path's `evaluate_qap_at_tau` is `O(n_vars × n_constraints)`; at Blake2b-224 scale (~79K wires) that alone swamps everything else, and at Ed25519 scale (~4M constraints) it is simply infeasible per-proof. The FPK path pays that cost once, at ceremony time, via fixed-base batch MSMs — O(n_vars) group operations instead of O(n_vars × n_constraints) field operations.
+- **It removes a quadratic wall from the per-proof path.** The scalar path's `evaluate_qap_at_tau` is `O(n_vars × n_constraints)`; at Blake2b-224 scale (~79K wires) that alone swamps everything else, and at Ed25519 scale (~4M constraints) it is infeasible to repeat per proof. The FPK ceremony pays that evaluation exactly once, then batch-computes the query points with fixed-base MSMs; every proof after that is just MSMs over the key.
 - **It makes the certificate safe to store and ship.** No `τ, α, β, γ, δ` anywhere: the key's silence about the scalars is what makes the MPC ceremony (Part Two of this document) meaningful, and the on-chain verifier compatible with the on-disk artifacts.
 - **It sets the table for what's left.** With the QAP tax gone, per-proof time is now dominated by the h-MSM and the matrix memory — which is precisely what Implementations 6 and 7 dismantle next.
 
