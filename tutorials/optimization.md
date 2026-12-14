@@ -434,7 +434,7 @@ The goal, in one sentence: **replace the O(n) scalar-multiplication loop in proo
 
 > **What we're improving:** proof assembly — the prover was doing one curve-point multiplication per R1CS variable (or constraint), and that O(n) loop became the bottleneck once FFT eliminated the polynomial work.
 > **The idea:** sort the input scalars into buckets by their leading bits, accumulate each bucket sum with free additions, then pay for one final addition per bucket — turning n independent scalar multiplications into O(n / log n) work.
-> **Why it's reasonable:** bucket decomposition is exact (no approximation or loss of precision); each bucket sum uses only additions over known scalars, and the final reconstruction is a single fixed-base scalar multiplication per bucket. The trade of n scalar muls for n additions + a small number of final muls is strictly cheaper, both asymptotically and in practice.
+> **Why it's reasonable:** bucket decomposition is exact (no approximation or loss of precision); each bucket sum uses only point additions, and the final reconstruction is a handful of additions and doublings (one running sum per window) rather than one scalar multiplication per point. The trade of n full scalar-mul ladders for n window-additions plus a small fixed overhead is strictly cheaper, both asymptotically and in practice.
 
 ### The bottleneck, in plain words
 
@@ -444,7 +444,7 @@ Implementation 2 fixed the polynomial math. But once the QAP polynomials are eva
 - `V = Σ_public a_i·Ψ_i` — one per public wire;
 - `A` and `B` — two more (small constants).
 
-Each of those scalar multiplications is a full "double-and-add" ladder: roughly 255 doublings and 128 additions for a 256-bit scalar, all independent. With thousands of wires, that's thousands of separate ladders. The code is clear about this — it is a `for` loop calling `generator * (psi * witness)` in each iteration (`clis/trusted-setup/src/prover.rs`, lines 285–289):
+Each of those scalar multiplications is a full "double-and-add" ladder: roughly 255 doublings and 128 additions for a 256-bit scalar, all independent. With thousands of wires, that's thousands of separate ladders. The code is clear about this — it is a `for` loop calling `generator * (psi * witness)` in each iteration (`clis/trusted-setup/src/prover.rs`, lines 289–291):
 
 ```rust
 // C = sum_{private} a_i·Psi_P_G1 + h(tau)·T(tau)/delta·G1
@@ -489,14 +489,14 @@ Every window adds each point to exactly one bucket, and the windows quickly shif
 
 > **A shopkeeper analogy.** Pippenger is the difference between counting a pile of coins one at a time and sorting them into denomination piles first — once sorted, you count each pile once instead of once per coin.
 
-In code, the switch is from the for-loop `c_proj += g1_proj * scalar` to `G1Projective::msm(bases, scalars)` — a single library call to arkworks' Pippenger implementation (`clis/trusted-setup/src/prover.rs`, lines 470–472):
+In code, the switch is from the for-loop `c_proj += g1_proj * scalar` to `G1Projective::msm(bases, scalars)` — a single library call to arkworks' Pippenger implementation (`clis/trusted-setup/src/prover.rs`, line 483):
 
 ```rust
 // Before (NaiveProver) — one scalar mul per wire
 c_proj += g1_proj * (psi_scalar * witness[i]);
 
 // After (PippengerProver) — batched MSM over all wires
-c_proj = G1Projective::msm(&c_bases, &c_scalars).unwrap();
+c_proj = G1Projective::msm(&c_bases, &c_scalars).expect("MSM length mismatch");
 ```
 
 ### The code change is one struct name
@@ -520,7 +520,7 @@ groth16 prove ... --prover naive      # Implementation 2 prover
 groth16 prove ... --prover pippenger  # Implementation 3 prover (default)
 ```
 
-> **The CLI's default prover is already Pippenger.** Every drill in the Implementation 2 section that omitted `--prover` was *already* running the Implementation 3 prover — the QAP step differs, so the *engine* label was correct, but the proof assembly used Pippenger all along. We only added `--prover naive` in drills 3–4 so the labels matched the rungs on the ladder honestly.
+> **The CLI's default prover is already Pippenger.** Every drill in the Implementation 2 section that omitted `--prover` was *already* running the Implementation 3 prover — the QAP step differs, so the *engine* label was correct, but the proof assembly used Pippenger all along. We only added `--prover naive` in drill 3 and the Poseidon drill so the labels matched the rungs on the ladder honestly.
 
 ### Different proof? No — byte-identical
 
@@ -546,7 +546,8 @@ Output (bit-for-bit parity and pairing check):
 
 ```
 ✓ Pippenger proof matches naive proof bit-for-bit.
-✓ Both proofs pass pairing check.
+✓ Pairing check PASSED.
+✓ Step 3.1 printouts complete.
 ```
 
 ### Try it yourself
@@ -562,19 +563,21 @@ cargo run --release --features bins --bin benchmark_provers   # ~5–7 minutes
 
 On this laptop (fresh release build, single core):
 
-| Impl | Per-proof | vs Impl 2 |
-|------|-----------|-----------|
-| 1 (dense, naive) | ~13.86 ms | 0.94× (dense faster — overhead wins at tiny scale) |
-| 2 (FFT, naive) | ~14.68 ms | — |
-| 3 (FFT, Pippenger) | ~11.42 ms | **1.29×** |
+| Impl | Per-proof | vs Impl 1 | vs Impl 2 |
+|------|-----------|-----------|-----------|
+| 1 (dense, naive) | ~13.86 ms | — | 1.06× (dense a hair faster) |
+| 2 (FFT, naive) | ~14.68 ms | 0.94× | — |
+| 3 (FFT, Pippenger) | ~11.42 ms | 1.21× | **1.29×** |
 
 Reference machine from `README.md` (same circuit, same 10k proofs):
 
-| Impl | Per-proof | vs Impl 2 |
-|------|-----------|-----------|
-| 1 (dense, naive) | 3.99 ms | 0.72× |
-| 2 (FFT, naive) | 5.56 ms | — |
-| 3 (FFT, Pippenger) | 3.76 ms | **1.48×** |
+| Impl | Per-proof | vs Impl 1 | vs Impl 2 |
+|------|-----------|-----------|-----------|
+| 1 (dense, naive) | 3.99 ms | — | 1.39× |
+| 2 (FFT, naive) | 5.56 ms | 0.72× | — |
+| 3 (FFT, Pippenger) | 3.76 ms | 1.06× | **1.48×** |
+
+Ratios are speedups (higher = faster) against the named implementation, matching the convention in `README.md`.
 
 At toy scale the FFT path is a hair slower than dense (padded overhead outweighs polynomial savings at 3 constraints), and Pippenger barely squeezes past naive — there are only a handful of scalar multiplications, and the MSM machinery has some fixed overhead. The real story is at scale, where the MSM overhead is dwarfed by the savings. Next drill.
 
@@ -638,9 +641,9 @@ The results are only ~1.06× (27.0 s → 25.4 s) — the MSMs are a small slice 
 
 Pippenger's advantage compounds as circuits grow, because the MSM share of prove time grows — and it is already large on production circuits:
 
-- **At ~1.9K constraints:** 1.26× on the FullProvingKey path (your measured number above).
+- **At ~1.9K constraints:** 1.26× on the FullProvingKey path (the drill above).
 - **At ~79K constraints (Blake2b-224):** proof assembly MSMs are a major slice of the already-improved post-Impl-5 times, and Pippenger reduces them substantially.
-- **At ~4M constraints (Ed25519):** the `h_query` MSM *alone* consumed ~55% of prove time (~163 s out of ~295 s) — before Implementations 5–7. Pippenger reduces that to O(n/log n) additions instead of O(n) scalar muls, and is the only reason the prover terminates in minutes rather than hours.
+- **At ~4M constraints (Ed25519):** even with batched MSMs, the `h_query` MSM *alone* consumed ~55% of prove time (~163 s out of ~295 s). Pippenger is what makes that MSM finish in minutes rather than hours — it cuts the assembly from O(n) scalar muls to O(n/log n) additions. (Implementation 7 later removes this MSM entirely by collapsing it to a single scalar mul.)
 
 The key: as circuits grow, the fraction of prove time spent in MSMs *grows*, and Pippenger's O(n/log n) scales better with n than naive's O(n) — the window width can increase with n to flatten the overhead further.
 
