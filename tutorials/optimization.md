@@ -859,8 +859,8 @@ pub struct FullProvingKey {
     pub h_query:    Vec<G1Affine>, // δ⁻¹·τʲ·T(τ)·G1                → drives h·G1
     pub l_query:    Vec<G1Affine>, // public-input part of c_query   → drives V
     // (b_g1_query = v_i(τ)·G1 is kept for phase2; β·G1 and δ·G1 for
-    //  arkworks layout parity; Implementation 7 adds an optional
-    //  h_scalar that replaces h_query)
+    //  arkworks layout parity; Implementation 7 adds optional h_scalar /
+    //  h_scalar_tau fields so the prover can skip the h_query MSM on dev keys)
 }
 ```
 
@@ -1186,7 +1186,7 @@ The goal, in one sentence: **collapse the million-point `h_query` MSM — the si
 
 > **What we're improving:** the h-commitment — `MSM(h_query, h_coeffs)` was one group element per quotient polynomial degree (~4M points at Ed25519 scale), consuming ~55% of prove time (~163 s out of ~295 s); the remaining proof assembly was sequential.
 > **The idea:** the h MSM has a closed-form collapse: `Σ_j h_j · δ⁻¹·τʲ·T(τ)·G1 = δ⁻¹·T(τ) · h(τ) · G1`. Replace the entire vector MSM with one scalar multiplication `g · (δ⁻¹·T(τ) · h(τ))`, and run the three remaining independent MSMs (A, B, C_private) in parallel via `rayon::join`.
-> **Why it's reasonable:** this is an exact algebraic identity — no approximation, no rounding, no loss. The proof is byte-identical to the MSM path (asserted by four unit tests across all prover variants), and the parallel join is a correct reordering of independent computations.
+> **Why it's reasonable:** this is an exact algebraic identity — no approximation, no rounding, no loss. For the same circuit and the same toxic waste it yields the same proof points as the MSM path (asserted by four unit tests across all prover variants), and the parallel join is a correct reordering of independent computations.
 
 ### The bottleneck, in plain words
 
@@ -1317,7 +1317,7 @@ groth16 prove --circuit X.r1cs --witness X.wtns --sparse --proving-key X.pk --ou
 # (stderr: "Loaded FullProvingKey from X.pk (group elements only, no scalars)")
 ```
 
-### Same proof, byte for byte
+### Same proof points (same circuit + same toxic waste)
 
 The fast path is an algebraic identity, not an approximation. Four unit tests assert this for every prover variant:
 
@@ -1328,10 +1328,10 @@ cargo test h_scalar --release
 # → test_h_scalar_matches_h_query_pippenger_fft ... ok
 # → test_h_scalar_matches_h_query_pippenger_sparse ... ok
 # → test_h_scalar_produces_valid_proof ... ok
-# + 1 CLI round-trip test
+# + 1 CLI round-trip test (full_ceremony_dev_h_scalar_prove_verify_roundtrip)
 ```
 
-Each test builds the same circuit with deterministic toxic waste, one key *with* `h_scalar` and one *without*, and asserts that all four proof elements — `A`, `B`, `C`, `V` — are field-equal.
+Each test builds the same circuit with deterministic toxic waste, one key *with* `h_scalar` and one *without*, and asserts that all four proof elements — `A`, `B`, `C`, `V` — are point-equal. (A proof is not byte-identical across different key types in general, but it is valid and — for the same circuit and toxic waste — identical at the group-element level.)
 
 ### Try it yourself — h-scalar key end-to-end
 
