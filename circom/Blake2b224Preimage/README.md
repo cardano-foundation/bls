@@ -88,7 +88,7 @@ hash hex   = 491112dd01155c07dab485f71b572e0cae759e2cd38b1c0e97554297
 
 ## End-to-end pipeline
 
-The pipeline runs with the sparse prover: use `--sparse` on the ceremony (the dense path would OOM at ~200 GB). Total e2e time is **~26 s** with ~280 MiB RAM.
+The pipeline runs with the sparse prover: use `--sparse` on the ceremony (the dense path would OOM at ~558 GiB / ~599 GB). Total e2e time is **~26 s** with ~280 MiB RAM.
 
 ### 1. Compile
 

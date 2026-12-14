@@ -1033,7 +1033,7 @@ The toy's gap is larger because the on-the-fly overhead is negligible for 8 wire
 
 Both remaining bottlenecks are now visible in the open:
 
-- **Memory is still dense.** The `CircomCircuit` matrices are `n_constraints × n_wires` — 351 MB for Poseidon, ~200 GiB for Blake2b-224. On-the-fly fixed the *QAP* blow-up; Implementation 6 keeps the `.r1cs` sparsity and fixes the *matrix* blow-up, and it's why the 79K-constraint circuit becomes practically provable.
+- **Memory is still dense.** The `CircomCircuit` matrices are `n_constraints × n_wires` — 351 MB for Poseidon, ~558 GiB for Blake2b-224. On-the-fly fixed the *QAP* blow-up; Implementation 6 keeps the `.r1cs` sparsity and fixes the *matrix* blow-up, and it's why the 79K-constraint circuit becomes practically provable.
 - **The h-MSM is still the biggest single point cost.** `h_query` is one group element per coefficient of `h`; at Ed25519 scale that MSM alone was ~55% of prove time. Implementation 7 collapses it to a single scalar multiplication.
 
 Implementation 6 attacks the memory; Implementation 7 attacks the h-MSM.
@@ -1044,9 +1044,9 @@ Implementation 6 attacks the memory; Implementation 7 attacks the h-MSM.
 
 The goal, in one sentence: **stop inflating circom's native sparse constraint vectors into dense `n_constraints × n_wires` matrices, so that memory drops from O(n²) to O(#non-zero entries) and circuits like Blake2b-224 and Ed25519 become provable on commodity hardware.**
 
-> **What we're improving:** the matrix memory — Implementation 5's `CircomCircuit` stored `L`, `R`, `O` as dense `Vec<Vec<Fr>>` of shape `n_constraints × n_wires`, consuming 335 MiB for Poseidon, ~200 GiB for Blake2b-224, and ~512 TB for Ed25519 — all before a single proof computation began.
-> **The idea:** keep the `.r1cs` native sparse triplet format `(wire_id, coeff)` per constraint, and accumulate the witness polynomials `l(x)`, `r(x)`, `o(x)` by visiting only the non-zero entries — one per-variable IFFT per column, same as before, but the inner loop runs O(#non_zero) times instead of O(n_constraints × n_wires).
-> **Why it's reasonable:** each non-zero entry `(constraint_id, wire_id, coeff)` contributes exactly `coeff × witness[wire_id] × L_constraint(τ)` to the corresponding witness polynomial — the same term the dense loop would compute for that position, plus zero for every absent entry. Skipping the zeros changes nothing mathematically; the resulting `l(x)`, `r(x)`, `o(x)` polynomials are identical, the quotient `h(x)` is identical, and the proof is bit-for-bit the same.
+> **What we're improving:** the matrix memory — Implementation 5's `CircomCircuit` stored `L`, `R`, `O` as dense `Vec<Vec<Fr>>` of shape `n_constraints × n_wires`, consuming 335 MiB for Poseidon, ~558 GiB for Blake2b-224, and ~1.4 PiB for Ed25519 — all before a single proof computation began.
+> **The idea:** keep the `.r1cs` native sparse triplet format `(wire_id, coeff)` per constraint and fill the witness-polynomial *evaluations* directly from it: for each constraint `j`, `l(ωʲ) = Σ coeff · witness[wire_id]` over that row's non-zeros, and likewise `r(ωʲ)`, `o(ωʲ)`. One pass over the non-zeros (O(#non_zero) instead of O(n_constraints × n_wires)), then a single IFFT per matrix — three IFFTs total, versus Implementation 5's three *per variable* — recovers `l(x)`, `r(x)`, `o(x)`.
+> **Why it's reasonable:** each non-zero entry `(constraint_id, wire_id, coeff)` contributes exactly `coeff × witness[wire_id]` to the evaluation `l(ω^constraint_id)` (and analogously for `r` and `o`); every absent entry contributes zero. Summing the non-zeros and running the IFFT therefore gives the same `l(x)`, `r(x)`, `o(x)` as the dense path, so the quotient `h(x)` and the final proof are bit-for-bit identical.
 
 ### The bottleneck, in plain words
 
@@ -1059,7 +1059,7 @@ let R: Vec<Vec<Fr>> = vec![vec![Fr::zero(); n_wires]; n_constraints];
 let O: Vec<Vec<Fr>> = vec![vec![Fr::zero(); n_wires]; n_constraints];
 ```
 
-For Poseidon (1,911 constraints × 1,914 wires) that is 335 MiB of zero-filled RAM. For Blake2b-224 (~79K × ~78K) it is ~200 GiB. For Ed25519 (~4M × ~4M) it is ~512 TB. The dense format stores *every* entry — including the zeros that correspond to wires that do not appear in a given constraint. Circom's `.r1cs` format does not do this: it stores only the non-zero `(wire_id, coeff)` pairs per constraint, typically 2–10 entries out of thousands. The dense adapter was a convenience; it is now the wall.
+For Poseidon (1,911 constraints × 1,914 wires) that is 335 MiB of zero-filled RAM. For Blake2b-224 (79,371 × 78,605) it is ~558 GiB. For Ed25519 (4,047,021 × 4,000,207) it is ~1.4 PiB. The dense format stores *every* entry — including the zeros that correspond to wires that do not appear in a given constraint. Circom's `.r1cs` format does not do this: it stores only the non-zero `(wire_id, coeff)` pairs per constraint, typically 2–10 entries out of thousands. The dense adapter was a convenience; it is now the wall.
 
 ### The idea
 
@@ -1106,19 +1106,19 @@ trusted-setup ceremony-dev ... --sparse  # sparse key build
 
 ### Memory formula
 
-The dense path's memory scales as the product of constraints and wires:
+The dense path's constraint-matrix memory scales as the product of constraints and wires:
 
 ```
-dense = n_constraints × n_wires × 32 B × 3   (for L, R, O)
+dense matrix = n_constraints × n_wires × 32 B × 3   (for L, R, O)
 ```
 
-The sparse path's memory scales with the number of non-zero entries plus the domain-sized witness polynomials:
+The sparse path's constraint-matrix memory scales with the number of non-zero entries:
 
 ```
-sparse = #non_zero_entries × 40 B  +  domain_size × 3 × 32 B
+sparse matrix = #non_zero_entries × 40 B
 ```
 
-(The 40 B per entry is a `(u32, Fr)` pair — 4 bytes for the wire ID and 32 bytes for the coefficient, plus 4 bytes padding.) The witness polynomials `l(x)`, `r(x)`, `o(x)` are always dense polynomials of length `domain_size` — that part is unchanged from Implementation 5.
+(The 40 B per entry is a `(u32, Fr)` pair — 4 bytes for the wire ID and 32 bytes for the coefficient, plus 4 bytes padding.) On top of the constraint matrix, both paths hold three `domain_size`-length evaluation vectors (`domain_size × 3 × 32 B`) while they run their IFFTs; that working set is the same in both paths, so the tables below compare the matrix figures only.
 
 ### Per-proof time and memory — measured on this machine
 
@@ -1137,7 +1137,7 @@ The `benchmark_sparse` binary on this laptop (`--release`, single core):
 |---|---|---|
 | Per-proof (pippenger) | 5.94 ms | 5.68 ms |
 
-At toy scale the sparse path is about the same speed — the overhead of iterating triplets instead of dense columns is lost in the noise. At 1,911 constraints the sparse path avoids allocating and zero-filling 1,914 columns of 2,048 elements each, and the **19× speedup** comes entirely from that avoided work.
+At toy scale the sparse path is about the same speed — the overhead of iterating triplets instead of dense columns is lost in the noise. At 1,911 constraints the dense path runs `3 × 1,914` IFFTs of length 2,048 (one per column, per matrix), while the sparse path does a single pass over 6,319 non-zeros and just three IFFTs. The **19× speedup** comes from that avoided transform work.
 
 ### Try it yourself — sparse and dense on the same circuit
 
@@ -1164,15 +1164,15 @@ Same proof bytes. Same verification. The only difference is how much memory was 
 
 This is the rung where the memory story changes from "works on a laptop" to "works on production circuits":
 
-| Circuit | Wires | Constraints | Dense memory | Sparse memory | Reduction |
+| Circuit | Wires | Constraints | Dense matrix | Sparse matrix | Reduction |
 |---------|-------|-------------|-------------|---------------|-----------|
 | Poseidon depth-2 | 1,914 | 1,911 | 335 MiB | 0.2 MiB | 1,389× |
-| Blake2b-224 | ~78K | ~79K | ~200 GiB | ~280 MiB | ~730,000× |
-| Ed25519 | ~4M | ~4M | ~512 TB | ~3 GiB | ~170,000,000× |
+| Blake2b-224 | 78,605 | 79,371 | ~558 GiB | ~15 MiB | ~38,000× |
+| Ed25519 | 4,000,207 | 4,047,021 | ~1.4 PiB | ~506 MiB | ~2,900,000× |
 
-(Blake2b-224 and Ed25519 numbers from the README benchmark table — single core, `--release`.)
+(Computed from the `.r1cs` headers in `circom/`: dense = `3 × n_constraints × n_wires × 32 B`, sparse = `#non-zero entries × 40 B`, matching `benchmark_sparse`'s memory metric. End-to-end process memory is larger — the proving key, MSM buckets and IFFT buffers bring a real Blake2b-224 run to a few hundred MiB.)
 
-The proof does not change — the same Groth16 formulas, the same MSM vectors, the same pairing check. What changes is that the prover no longer needs to allocate a zero-filled matrix whose size is the product of two circuit dimensions, most of which are zero. At Blake2b-224 scale, the dense path OOMs before a single proof is computed; the sparse path runs in ~280 MiB and proves in ~5 s (with ceremony in ~18 s, end-to-end ~26 s). At Ed25519 scale the dense path is physically impossible on any existing hardware; the sparse path fits in ~3 GiB.
+The proof does not change — the same Groth16 formulas, the same MSM vectors, the same pairing check. What changes is that the prover no longer needs to allocate a zero-filled matrix whose size is the product of two circuit dimensions, most of which are zero. At Blake2b-224 scale, the dense path OOMs before a single proof is computed; the sparse path's constraint matrix is ~15 MiB (peak process memory ~280 MiB) and proves in ~5 s on the reference machine (ceremony ~18 s, end-to-end ~26 s). At Ed25519 scale the dense path is physically impossible on any existing hardware; the sparse path fits in ~3 GiB of process memory.
 
 ### What comes next
 

@@ -7,9 +7,10 @@
 //! proves it using both the legacy sparse path and the h_scalar fast path.
 //!
 //! Circuits simulated:
-//!   - "Small hash"   — 20 K wires × 20 K constraints  (would be ~38 GiB dense)
-//!   - "Medium hash"  — 40 K wires × 40 K constraints  (would be ~153 GiB dense)
-//!   - "Blake2b-224"  — 78 K wires × 79 K constraints  (would be ~200 GiB dense)
+//!   - "Small hash"   — 20 K wires × 20 K constraints  (would be ~36 GiB dense)
+//!   - "Medium hash"  — 40 K wires × 40 K constraints  (would be ~143 GiB dense)
+//!   - "Large hash"   — 50 K wires × 50 K constraints  (would be ~224 GiB dense;
+//!                      the real Blake2b-224 circuit is ~78 K × 79 K → ~558 GiB)
 //!
 //! The sparse path succeeds on all three because memory stays at
 //! `O(#non_zero_entries)`.
@@ -267,7 +268,7 @@ fn main() {
     println!("  Summary");
     println!("═══════════════════════════════════════════════════════════════════════");
     println!("All three circuits were proven successfully with the sparse path.");
-    println!("The dense path would require 38–200+ GiB of RAM, far exceeding");
+    println!("The dense path would require 36–224+ GiB of RAM, far exceeding");
     println!("commodity hardware (8–16 GiB).  Implementation 6 unblocks these");
     println!("circuits by operating directly on the sparse constraint representation.");
     println!("═══════════════════════════════════════════════════════════════════════");

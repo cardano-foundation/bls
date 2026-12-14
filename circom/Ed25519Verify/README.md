@@ -104,7 +104,7 @@ Witness generation works for valid signatures (`out = 1`). Invalid signatures pr
 
 ### Step 3 — Run the sparse dev ceremony
 
-⚠️ **Use `--sparse` flag.** Without it, the dense-matrix ceremony requires ~512 TB RAM and will OOM immediately.
+⚠️ **Use `--sparse` flag.** Without it, the dense-matrix ceremony requires ~1.4 PiB RAM and will OOM immediately.
 
 ```bash
 cd ../../clis/groth16
