@@ -1,10 +1,12 @@
 # Groth16 from first principles — Installment 2: Optimizations and the trusted-setup ceremony
 
-> **Installment 2 of 5.** In [Installment 1](zkp-from-first-principles.md) we built the entire Groth16 pipeline from first principles: R1CS → QAP → trusted setup → proof → pairing check, walking a tiny 5-constraint `SumOfProducts` circuit through 16 printable binaries. Along the way we deliberately leaned on the *dev* ceremony — fixed, deterministic scalars — so that every intermediate value is reproducible.
+> **Installment 2 of 5.** In the [Installment 1 blog post](https://cardanofoundation.org/blog/zkp-principles-to-production) we built the entire Groth16 pipeline from first principles: R1CS → QAP → trusted setup → proof → pairing check, walking a tiny 5-constraint `SumOfProducts` circuit through 16 printable binaries. Along the way we deliberately leaned on the *dev* ceremony — fixed, deterministic scalars — so that every intermediate value is reproducible.
 >
 > The dev pipeline is correct, but it is also **slow, memory-hungry, single-party, and capped at 14 constraints**. This installment replaces each bottleneck with a production technique, and it does so the way the codebase actually grew: **one implementation at a time**, from the monomial baseline (Implementation 1) through the FFT engine (2), Pippenger MSM (3), the Circom adapter (4), on-the-fly QAP (5), sparse matrices (6), and h-query compression (7). Each section explains the bottleneck in plain words, shows the fix, and then hands you the exact CLI commands to see the difference for yourself — with real before/after numbers.
 >
-> After the sprint we turn to the production **trusted-setup ceremony** — why the scalars must be secret, how a known `τ` becomes a forgery factory, and how a multi-party MPC ceremony keeps `τ` unknown forever — and we run the production-shaped Groth16 E2E. We then review Nova in this repo (Impl 9 = NIFS + Groth16 compression, the last in-tree impl that still uses a trusted setup) and run it E2E, run both zkVMs (OpenVM, Jolt) E2E, and close with a solid comparison table.
+> After the sprint we turn to the production **trusted-setup ceremony** — why the scalars must be secret, how a known `τ` becomes a forgery factory, and how a multi-party MPC ceremony keeps `τ` unknown forever — and we run the production-shaped Groth16 E2E.
+>
+> We then review Nova in this repo (Impl 9 = NIFS + Groth16 compression, the last in-tree impl that still uses a trusted setup) and run it E2E. Finally, we run both zkVMs (OpenVM, Jolt) E2E and close with a solid comparison table.
 >
 > We're writing this document the same way we built the code: **section by section.** Right now you're reading through Implementations 2 through 7 in full. Each section is self-contained, so you can jump in anywhere.
 
