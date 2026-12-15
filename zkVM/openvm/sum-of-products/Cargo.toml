@@ -1,0 +1,14 @@
+[package]
+name = "openvm-sum-of-products"
+version = "0.1.0"
+edition = "2021"
+
+[workspace]
+members = []
+
+[dependencies]
+openvm = { git = "https://github.com/openvm-org/openvm.git", tag = "v2.0.2" }
+
+[features]
+default = []
+std = ["openvm/std"]

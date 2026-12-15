@@ -74,6 +74,7 @@ fn encode_input_blob(flat: &[u8], args: &[uplc_guest::Data]) -> Vec<u8> {
         let uplc_guest::Data::B(bytes) = arg else {
             panic!("only Data::B arguments are supported");
         };
+        out.push(0); // Data::B tag, matching the guest's decode_data
         push_u32(&mut out, bytes.len() as u32);
         out.extend_from_slice(bytes);
     }

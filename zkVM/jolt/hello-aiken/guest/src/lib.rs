@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 use uplc_guest::{eval_flat, Data};
 #[cfg(feature = "guest")]
 use num_bigint;
-#[jolt::provable(heap_size = 32768, max_trace_length = 65536)]
+#[jolt::provable(heap_size = 8388608, stack_size = 8388608, max_trace_length = 10000000)]
 fn uplc_eval(flat_with_args: &[u8]) -> [u8; 32] {
     let (flat, args) = decode_input_blob(&flat_with_args).expect("invalid input blob");
     let value = eval_flat(&flat, &args).expect("UPLC evaluation failed");
