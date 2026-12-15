@@ -153,14 +153,12 @@ The same seven rungs, pictured as a ladder — every rung below feeds the one ab
 
 ```mermaid
 flowchart TB
-    R1["1 - dense monomial - the baseline engine"] --> R2["2 - FFT - polynomial ops O(n log n)"]
-    R2 --> R3["3 - Pippenger - batched multi-scalar multiplication"]
-    R3 --> R4["4 - Circom adapter - real .r1cs / .wtns inputs"]
-    R4 --> R5["5 - on-the-fly QAP - drops the per-proof polynomial build"]
-    R5 --> R6["6 - sparse matrices - memory O(number of non-zero entries)"]
-    R6 --> R7["7 - h-query scalar compression - smaller key, no h MSM"]
-    class R1,R2,R3,R4,R5,R6,R7 built
-    classDef built fill:#e4f4e4,stroke:#2e7d32,color:#1b5e20
+    R1["1: dense monomial<br/>baseline engine"] --> R2["2: FFT<br/>polynomial ops O n log n"]
+    R2 --> R3["3: Pippenger<br/>batched multi-scalar multiplication"]
+    R3 --> R4["4: Circom adapter<br/>real .r1cs and .wtns inputs"]
+    R4 --> R5["5: on-the-fly QAP<br/>drops per-proof polynomial build"]
+    R5 --> R6["6: sparse matrices<br/>memory O non-zero entries"]
+    R6 --> R7["7: h-query scalar compression<br/>smaller key, no h MSM"]
 ```
 
 All seven rungs are built (green).
@@ -211,15 +209,15 @@ The same polynomial, two passports, and the price of each operation in each one:
 
 ```mermaid
 flowchart LR
-    subgraph coef["coefficient passport"]
-        C["P(x) = c0 + c1-x + c2-x2 + ..."]
+    subgraph coef["coefficient form"]
+        C["P x = c0 + c1*x + c2*x^2 + ..."]
     end
-    subgraph eval["evaluation passport"]
-        E["P(x0), P(x1), ..., P(xN-1)"]
+    subgraph eval["evaluation form"]
+        E["values P x0, P x1, ..., P xN-1"]
     end
-    C <-->|"FFT / inverse FFT - O(n log n)"| E
-    C -->|"multiplying - schoolbook"| SLOW["O(n2) - slow"]
-    E -->|"multiplying - pointwise"| FAST["O(n) - fast"]
+    C <-->|"FFT / inverse FFT"| E
+    C -->|"schoolbook multiply"| SLOW["cost O n^2"]
+    E -->|"pointwise multiply"| FAST["cost O n"]
 ```
 
 Note the price difference on the bottom two rows — *that* is the win Implementation 2 harvests.
@@ -478,12 +476,12 @@ The whole pipeline, in one picture:
 
 ```mermaid
 flowchart TD
-    IN["n points P-i, each with a 256-bit scalar a-i"] --> SPLIT["split each scalar into 4-bit windows<br/>(64 window positions)"]
+    IN["n points P_i, each with a 256-bit scalar a_i"] --> SPLIT["split each scalar into 4-bit windows<br/>64 window positions"]
     SPLIT --> PASS["for each window position w:<br/>read digit d of every scalar"]
-    PASS --> BUCKET["drop each point into bucket d<br/>(1 point-add per point per window)"]
-    BUCKET --> RUNSUM["combine the 16 buckets with a running sum<br/>(16 adds per window, not 16 ladders)"]
+    PASS --> BUCKET["drop each point into bucket d<br/>1 point-add per point per window"]
+    BUCKET --> RUNSUM["combine the 16 buckets with a running sum<br/>16 adds per window, not 16 ladders"]
     RUNSUM --> SHIFT["shift the place value up by c bits<br/>and fold into the result"]
-    SHIFT --> OUT["one batched result: sum of a-i - P-i"]
+    SHIFT --> OUT["one batched result: sum of a_i * P_i"]
 ```
 
 Every window adds each point to exactly one bucket, and the windows quickly shift together — no point ever walks a full 255-step ladder alone.
@@ -697,9 +695,9 @@ And how the sections actually sit inside the toy file — a serial run of three 
 
 ```mermaid
 flowchart LR
-    M["'r1cs' - version 1 - 3 sections<br/>bytes 0-11"] --> S2["type 2 header (bytes 12-23)<br/>+ 672 B constraints (bytes 24-695)"]
-    S2 --> S1["type 1 header (bytes 696-707)<br/>+ 64 B header payload (bytes 708-771)"]
-    S1 --> S3["type 3 header (bytes 772-783)<br/>+ 112 B labels (bytes 784-895)"]
+    M["r1cs version 1: 3 sections<br/>bytes 0-11"] --> S2["type 2 header, bytes 12-23<br/>+ 672 B constraints, bytes 24-695"]
+    S2 --> S1["type 1 header, bytes 696-707<br/>+ 64 B header payload, bytes 708-771"]
+    S1 --> S3["type 3 header, bytes 772-783<br/>+ 112 B labels, bytes 784-895"]
 ```
 
 The `.wtns` is the same idea with two sections: a header (field size, prime, `n_wires`) and the raw witness values (one 32-byte little-endian field element per wire). Sections may appear in any order — in this file the constraints come first, the header second, the labels last — and the adapter reads them whichever way they arrive.
@@ -866,13 +864,13 @@ The "on-the-fly" half is about the polynomial side. Instead of `build_qap()` mat
 ```mermaid
 flowchart LR
     subgraph ONCE["one-time ceremony"]
-        TW["toxic waste<br/>(tau, alpha, beta, gamma, delta)"] -->|"evaluate QAP at tau"| G["FullProvingKey<br/>group elements only"]
+        TW["toxic waste<br/> tau, alpha, beta, gamma, delta"] -->|"evaluate QAP at tau"| G["FullProvingKey<br/>group elements only"]
         TW -->|"erased"| ASH["scalars destroyed"]
     end
-    subgraph EVERY["every proof - no scalars in sight"]
-        CIR["R1CS + witness"] --> H["l, r, o built on the fly<br/>(one IFFT per column)"]
-        H --> MSM["MSMs over the key<br/>(a_query, b_query, c_query, ...)"]
-        MSM --> PROOF["proof (A, B, C, V)"]
+    subgraph EVERY["every proof: no scalars in sight"]
+        CIR["R1CS + witness"] --> H["l, r, o built on the fly<br/> one IFFT per column"]
+        H --> MSM["MSMs over the key<br/> a_query, b_query, c_query, ..."]
+        MSM --> PROOF["proof A B C V"]
     end
     G --> MSM
 ```
@@ -1055,14 +1053,14 @@ Keep the sparse representation and accumulate witness polynomials directly from 
 
 ```mermaid
 flowchart LR
-    subgraph DENSE["dense path (Impl 5)"]
+    subgraph DENSE["dense path Impl 5"]
         D_R1CS[".r1cs sparse triplets"] -->|inflate| D_MAT["n_constraints x n_wires<br/>zero-filled matrices"]
         D_MAT --> D_LOOP["for every variable,<br/>for every constraint:<br/>add term"]
     end
-    subgraph SPARSE["sparse path (Impl 6)"]
+    subgraph SPARSE["sparse path Impl 6"]
         S_R1CS[".r1cs sparse triplets"] -->|keep sparse| S_LOOP["for every constraint,<br/>for every non-zero entry:<br/>add term"]
     end
-    D_LOOP --> WITNESS["l(x), r(x), o(x)<br/>identical dense polynomials"]
+    D_LOOP --> WITNESS["l x, r x, o x<br/>identical dense polynomials"]
     S_LOOP --> WITNESS
 ```
 
@@ -1218,11 +1216,11 @@ let h_commitment = G1Affine::generator() * (h_scalar * h_tau);
 ```mermaid
 flowchart LR
     subgraph MSM_PATH["legacy: full h_query MSM"]
-        H_COEFFS["h_coeffs[0..4M]"] --> MSM["MSM(h_query, h_coeffs)<br/>~163 s at Ed25519"]
+        H_COEFFS["h_coeffs 0..4M"] --> MSM["MSM over h_query and h_coeffs<br/>~163 s at Ed25519"]
     end
     subgraph SCALAR_PATH["fast path: one scalar mul"]
-        H_POLY["h(x)"] --> EVAL["h(tau)"]
-        EVAL --> MUL["g - (h_scalar - h(tau))<br/>~us"]
+        H_POLY["h x polynomial"] --> EVAL["evaluate h at tau"]
+        EVAL --> MUL["g1 * h_scalar * h tau<br/>~microseconds"]
     end
 ```
 
@@ -1527,12 +1525,12 @@ The full workflow, and the story it tells: the coordinator never sees randomness
 
 ```mermaid
 flowchart LR
-    P["Phase-1 SRS<br/>(e.g. Perpetual Powers of Tau)"] --> N["phase2 new<br/>accumulator 0000.zkey"]
+    P["Phase-1 SRS<br/>e.g. Perpetual Powers of Tau"] --> N["phase2 new<br/>accumulator 0000.zkey"]
     N --> A["Alice contributes<br/>0001.zkey"]
     A --> B["Bob contributes<br/>0002.zkey"]
     B --> MORE["... and so on ..."]
-    MORE --> V["phase2 verify<br/>(anyone can check)"]
-    V --> FIN["phase2 finalize<br/>circuit.pk - circuit.vk"]
+    MORE --> V["phase2 verify<br/>anyone can check"]
+    V --> FIN["phase2 finalize<br/>circuit.pk / circuit.vk"]
 ```
 
 You need a Phase-1 `.ptau` to start from. A real ceremony downloads a Perpetual Powers of Tau transcript; for trying the workflow locally, this repository ships a small test SRS at `clis/trusted-setup/test_data/pot4_final.ptau` (2⁴ powers — enough for the toy circuits in this repo), which is what the commands below use. Run from the repository root:
@@ -1588,17 +1586,17 @@ Same math, same total constraint count. The difference is the word **when** — 
 
 ```mermaid
 flowchart TB
-    subgraph SETUP1["1. Setup - one MPC ceremony for this one circuit"]
+    subgraph SETUP1["1. Setup: one MPC ceremony for this one circuit"]
         A1["Monolithic circuit cardano_ed25519_ownership<br/>about 1.97M constraints and 1.94M wires"]
-        A2["Ceremony with toxic-waste scalars (Part Two)<br/>produces proving/verifying keys"]
+        A2["Ceremony with toxic-waste scalars Part Two<br/>produces proving/verifying keys"]
         A1 --> A2
     end
 
-    subgraph PROVE1["2. Prove - Impl 7 pipeline"]
+    subgraph PROVE1["2. Prove: Impl 7 pipeline"]
         P1["Witness satisfies all constraint rows"]
         P2["On-the-fly QAP + sparse matrices"]
         P3["h scalar + batched MSMs"]
-        P4["Proof: 192 bytes (A, B, C)"]
+        P4["Proof: 192 bytes, points A B C"]
         P1 --> P2 --> P3 --> P4
     end
 
@@ -1613,16 +1611,16 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    subgraph SETUP2["1. Setup - one-time ceremony for compression circuit"]
-        B1["Step circuit repeated 255 times<br/>(7,724 constraints each, same total work)"]
-        B2["Compression circuit + one-time trusted setup<br/>(small, reusable per step shape)"]
+    subgraph SETUP2["1. Setup: one-time ceremony for compression circuit"]
+        B1["Step circuit repeated 255 times<br/> 7,724 constraints each, same total work"]
+        B2["Compression circuit + one-time trusted setup<br/> small, reusable per step shape"]
         B1 --> B2
     end
 
-    subgraph FOLD2["2. Fold - NIFS (no per-step proof)"]
+    subgraph FOLD2["2. Fold: NIFS, no per-step proof"]
         F0["Running relaxed instance U"]
         F1["For each step witness: derive challenge r"]
-        F2["Fold step into U (two MSMs, absorbs cross-term)"]
+        F2["Fold step into U: two MSMs, absorb cross-term"]
         F3["After 255 folds: one final instance U_N"]
         F0 --> F1 --> F2 --> F3
     end
@@ -1937,10 +1935,6 @@ This tutorial focuses on the engines in this repo, but there are other ZK effort
 ### Installment 3 — practical use cases, end to end
 
 Which brings us to the point of this whole exercise. The next installment stops optimizing the engine and starts *using* it. We will cover several interesting, practical applications where these methods act as the ZKP engine (and compare which engine fits which shape): **proving Cardano key ownership** on-chain (the ~1.97M-constraint `cardano_ed25519_ownership` circuit — a 192 B Groth16 proof / one pairing check, vs a folded Nova proof for the step-shaped variant), **selective disclosure** over credentials, and other real-world flows where you prove a fact without revealing the secret behind it. The “choose your package” question — Groth16 vs Nova vs zkVM — gets answered by the shape of the computation.
-
-### The installments after
-
-Installment 4 applies the same stack to **selective disclosure** — proving predicates (`age ≥ 21`, `country ∈ S`) without revealing credential fields or the holder's address. Installment 5 closes the series on the frontier the landscape table opened: **quantum-resistant, lattice-based** systems — and when the pairing-based assumption this series is built on will, and will not, be safe.
 
 The code for all installments lives in the [cardano-foundation/bls](https://github.com/cardano-foundation/bls) repository.
 
