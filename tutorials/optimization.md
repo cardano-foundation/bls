@@ -2065,6 +2065,15 @@ Everything so far lives in the *pairing family*: proofs measured in bytes, verif
 
 Three axes decide between the rows. **Proof size and trust go together**: the pairing family (Groth16/PLONK) delivers sub-KB proofs and pays with a ceremony; transparent families trade size for no setup. **Post-quantum is a hard divide**: only hash/lattice lines (STARKs, some zkVMs, nova-slim/lattice folding) survive Shor; Groth16/PLONK/Bulletproofs and the in-tree Pedersen-Nova/Jolt-BN254 do not. **The Nova line turns on one pivot**: trusted at step 8, one small ceremony at step 9, transparent at step 10/11 — and (via nova-slim) slim + quantum-safe.
 
+### Other ZKP projects in the Cardano ecosystem
+
+This tutorial focuses on the engines in this repo, but there are other ZK efforts in Cardano worth knowing:
+
+- **[zkFold](https://zkfold.io/)** — ZK rollup / smart-contract tooling (Symbolic, UPLC-to-circuit tooling) aimed at scaling and privacy on Cardano. ([IOG layer-2 panel](https://www.iog.io/news/layer-2-expansion-beyond-hydra), [Project Catalyst](https://projectcatalyst.io/funds/11/cardano-open-developers/zkfold-zero-knowledge-prover-backend))
+- **[Midnight](https://midnight.network/)** (IOG) — a privacy-focused Cardano partner chain using zero-knowledge proofs for selective disclosure / programmable privacy. ([IOG announcement](https://www.iog.io/news/iog-announces-new-blockchain-to-protect-data-and-safeguard-technology-freedoms))
+- **[Halo2-Plutus verifier](https://github.com/input-output-hk/plutus-halo2-verifier-gen)** (IOG) — open-source tooling to verify Halo2 proofs inside Plutus smart contracts (e.g. ZK-bridge use cases). ([IOG blog](https://www.iog.io/en/blog/posts/2025/08/26/unlocking-zero-knowledge-proofs-for-cardano-the-halo2-plutus-verifier))
+- **[zeroj](https://github.com/bloxbean/zeroj)** (Java, bloxbean) — pure-Java Groth16 prover / trusted-setup / on-chain verifier toolkit for Cardano (BLS12-381).
+
 ---
 
 ## Farewell — and what's next
@@ -2073,9 +2082,9 @@ Three axes decide between the rows. **Proof size and trust go together**: the pa
 
 > **Honesty caveat — what this installment left at the trailhead.** Two things are designed and explained here but not demonstrated end to end. First, the **real multi-party ceremony**: the forgery attack, the secrecy argument, and the MPC machinery are all in front of you, but the orchestration itself (the PPoT challenge flow) was deferred — it still sits in the `[next]` slot of the sprint table, awaiting its hands-on walkthrough. Second, **Nova's transparency is a statement about setup, not about assumptions**: "no ceremony" buys trustlessness over a discrete-log Pedersen layer, which is not post-quantum — the exact seam installment 5's lattice survey will revisit.
 
-### Installment 3 — a practical problem, end to end
+### Installment 3 — practical use cases, end to end
 
-Which brings us to the point of this whole exercise. The next installment stops optimizing the engine and starts *using* it: **proving Cardano key ownership**. You hold a private key; you want to convince an on-chain verifier that the public key behind a Cardano address was derived from a key you control — without revealing it, and without asking the on-chain script to trust a signature. That statement is the ~1.97M-constraint `cardano_ed25519_ownership` circuit; its proof is **192 bytes and one pairing check**, small enough to travel in a Cardano transaction and cheap enough to gate a spending script on. Nova is waiting in the wings: the same ownership statement split into 255 identical steps, folded into a single pairing-free proof — the choose-your-package question resolved, as the Nova walkthrough left it, by the shape of the computation.
+Which brings us to the point of this whole exercise. The next installment stops optimizing the engine and starts *using* it. We will cover several interesting, practical applications where these methods act as the ZKP engine (and compare which engine fits which shape): **proving Cardano key ownership** on-chain (the ~1.97M-constraint `cardano_ed25519_ownership` circuit — a 192 B Groth16 proof / one pairing check, vs a folded Nova proof for the step-shaped variant), **selective disclosure** over credentials, and other real-world flows where you prove a fact without revealing the secret behind it. The “choose your package” question — Groth16 vs Nova vs zkVM — gets answered by the shape of the computation.
 
 ### The installments after
 
