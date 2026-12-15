@@ -31,10 +31,11 @@
 **Part Two — the trusted-setup ceremony**
 
 - [The trusted-setup ceremony](#the-trusted-setup-ceremony)
-  - [Why the scalars must be secret and random](#why-the-scalars-must-be-secret-and-random)
+- [Why the scalars must be secret and random](#why-the-scalars-must-be-secret-and-random)
 - [The scalars and who must not know them](#the-scalars-and-who-must-not-know-them)
 - [The ceremony in our repository](#the-ceremony-in-our-repository)
 - [E2E: production-shaped Groth16 (the sprint's end state)](#e2e-production-shaped-groth16-the-sprints-end-state)
+- [`phase2` — the production MPC ceremony](#phase2--the-production-mpc-ceremony)
 
 **Part Three — Nova (the last trusted-setup impl)**
 
@@ -1416,7 +1417,7 @@ The tutorial now covers the full path from a hand-written circuit to a productio
 
 ## The trusted-setup ceremony
 
-The engineering sprint makes Groth16 *fast*; the ceremony makes it *secure*. It is the one production concern we must get right before any of the speed matters — a fast prover for a broken system is just a fast way to forge. Here are the foundations; a full hands-on walkthrough of the production ceremony lands in a later section.
+The engineering sprint makes Groth16 *fast*; the ceremony makes it *secure*. It is the one production concern we must get right before any of the speed matters — a fast prover for a broken system is just a fast way to forge. We first build the foundations (who must not know what, and why), then run both ceremonies this repository ships: the single-party `ceremony-dev` end to end, and the multi-party `phase2` workflow that is the production shape.
 
 ### Why the scalars must be secret and random
 
@@ -1440,9 +1441,11 @@ In other words, **knowledge of `τ` lets the attacker "cheat" the single-point c
 
 You might ask: why not just hard-code `τ = 42` and publish it? Everyone would know it, but at least the system would be transparent.
 
-The problem is **precomputation attacks.** If `τ` is predictable, an attacker with enough resources could compute `τ^i · G1` and `τ^i · G2` for astronomically large `i` *before* the SRS is even published. They could then break the discrete logarithm problem in the exponent using pre-computed tables. Randomness ensures that no one can prepare for the setup in advance.
+That fails immediately: a published `τ` is exactly what the forgery attack above needs. Anyone could pick a garbage witness and balance the equation at `τ` directly — no precomputation, no ceremony knowledge required. Secrecy of `τ` is not an operational detail; it *is* the soundness assumption. Transparency has to come from the *process* that produces `τ` (the MPC ceremony below), never from publishing the value.
 
-Moreover, `α, β, γ, δ` must be *independent* random values. If `α = β`, the proof element `C` loses its binding to the left input, and an attacker can swap `l(τ)` and `r(τ)` without detection. If `γ = δ`, the public and private input commitments collapse into one, destroying the zero-knowledge property.
+Secrecy alone is not enough either — `τ` must also be **unpredictable**. If the scalars came from a small or guessable space, an attacker could enumerate candidates and test each one against the public SRS point `τ·G1` until it matches. One match recovers `τ`, and the forgery attack applies again. Cryptographically secure randomness, contributed independently by every ceremony participant, is what keeps that search out of reach.
+
+Moreover, `α, β, γ, δ` must be *independent* random values. If `α = β`, the proof element `C` loses its binding between the left and right witness polynomials, and an attacker can swap `l(τ)` and `r(τ)` without detection. If `γ = δ`, the wall between the public-input commitment and the private-input part of `C` disappears, and an attacker can forge by shifting terms across it. (This is not hypothetical hygiene: `ToxicWaste::random` in `clis/trusted-setup/src/ceremony.rs` rejection-samples until all five scalars are non-zero and pairwise distinct.)
 
 #### The ceremony intuition: 1-of-N trust
 
@@ -1452,16 +1455,17 @@ Groth16 solves this with a **trusted setup ceremony**: multiple participants joi
 
 Even if every other participant colluded and shared their secrets, they cannot reconstruct `τ` without the missing contribution. This is why the ceremony needs many independent participants — the probability that *everyone* is dishonest and keeps a backup decreases as the participant count grows.
 
-#### Dev ceremony vs. production ceremony
+#### Dev values vs. dev ceremony vs. production ceremony
 
-Our repository uses two different approaches for two different purposes:
+The word "dev" hides two different things in this stack, so let us separate all three rows explicitly:
 
 | Purpose | Scalars | Security | Why we use it |
 |---------|---------|----------|---------------|
-| **Learning & debugging** (`ceremony-dev`) | Fixed small primes (`τ=6, α=5, ...`) | **None** — anyone can forge | Every value is printable and reproducible. You can add a `println!` and see exactly what the code does. |
-| **Production** | Large random field elements, generated in a ceremony | Secure if at least one ceremony participant was honest | The scalars are never assembled in one place. Only the curve points `τ^i·G1`, `τ^i·G2`, etc. are published. |
+| **Learning & debugging** (Installment 1's `print_*` binaries) | Fixed small primes (`α=5, β=7, γ=11, δ=13`, with `τ=6` for `SumOfProducts`, `τ=3` for the multiplier), printed in the source | **None** — anyone can forge | Every value is printable and reproducible bit-for-bit. You can add a `println!` and see exactly what the code does. |
+| **Dev testing & CI** (`ceremony-dev`) | Fresh local randomness, drawn by one party in one process | **None** — that one party knows all five scalars | Fast (milliseconds), and produces the *same* `.pk` format as production, so tests and CI exercise the real pipeline cheaply. |
+| **Production** (`phase2`) | Large random field elements, contributed by many parties in an MPC ceremony | Secure if at least one ceremony participant was honest | The scalars are never assembled in one place. Only the curve points `τ^i·G1`, `τ^i·G2`, etc. are published. |
 
-The dev ceremony is completely insecure for production — anyone who reads the source code knows `τ` and can forge proofs. But it is invaluable for learning, which is why Installment 1 uses it at every step. The production ceremony is what makes Groth16 safe for real-world deployments.
+The first row is insecure because the scalars are printed in the source — anyone can forge — and that is precisely what made it invaluable for learning: Installment 1 used those fixed values at every step so that every printout reproduces exactly. The second row is insecure for a different reason: the scalars *are* random, but a single party generated all of them, so that party can forge. Only the third row is safe for real-world deployment, and it is what the rest of this part builds toward.
 
 > **The bottom line.** Groth16's speed and compactness come from a *single* secret evaluation point `τ`. That point must remain secret forever, or the proof system becomes a forgery factory. The trusted setup ceremony is the mechanism that creates `τ`, embeds it into curve points, and then destroys it — provided at least one participant was honest. This is the fundamental trade-off of Groth16: you get the smallest and fastest proofs in cryptography, but you must trust the ceremony once.
 
@@ -1469,7 +1473,7 @@ The dev ceremony is completely insecure for production — anyone who reads the 
 
 All five scalars must be unknown to every party after the ceremony — the prover, the verifier, and any third party. The ceremony is run by a dedicated group of **organizers** who are independent of both the prover and the verifier: they generate the scalars jointly, embed them into curve points (the SRS), and then destroy the raw scalars. The prover and verifier never participate in the ceremony and never see the raw scalars — they interact only with the curve points. The prover uses the full SRS (power tables + proving key), and the verifier uses only a small subset (the verifying key). This is why the setup is "trusted": the security guarantee is that at least one organizer honestly destroyed their contribution, making it impossible to reconstruct any of the five scalars.
 
-| Parameter | Value (dev) | Role | Risk if leaked |
+| Parameter | Dev value (Installment 1) | Role | Risk if leaked |
 |-----------|-------------|------|----------------|
 | `τ` (tau)   | 6   | Secret evaluation point — encodes the SRS power tables `τⁱ·G1`, `τⁱ·G2` | Attacker computes `h(τ)` for any fake witness, forging proofs for false statements |
 | `α` (alpha) | 5   | Binds proof element `A` to proof element `C` — prevents the prover from decoupling the left and right witness polynomials | Attacker can swap `l(τ)` and `r(τ)` without detection, breaking the binding between proof elements |
@@ -1477,27 +1481,27 @@ All five scalars must be unknown to every party after the ceremony — the prove
 | `γ` (gamma) | 11  | Denominator for **public-input** CRS elements — separates the public-input commitment `V` from the private-input part of `C` | Public and private input commitments collapse; attacker can forge proofs by manipulating the public-input split |
 | `δ` (delta) | 13  | Denominator for **private-input** CRS elements — ensures the prover cannot tamper with the private-input commitment in `C` without `δ`'s knowledge | Attacker can fabricate the private-input part of `C`, forging proofs without a valid witness |
 
-Note the *dev* values in the table are deterministic and public — that is exactly why the dev ceremony is unsafe for production. In production the same five roles are filled by large random field elements. For the 5-constraint `SumOfProducts` circuit, `τ = 6` is chosen because the constraint points are `{0, 1, 2, 3, 4}` — using `τ = 3` or `τ = 4` would make `T(τ) = 0` and break the proof. Any value outside the constraint points would work; 6 is simply small and printable.
+Note the dev values in the table are deterministic and printed in the source — fine for learning, useless for production. They come from Installment 1's dense-engine printouts: there the 5-constraint `SumOfProducts` sits on the points `{0, 1, 2, 3, 4}`, so `τ = 3` or `τ = 4` would make `T(τ) = 0` and collapse the quotient column of the SRS to zero — the ceremony degenerates. Any value outside the constraint points works; 6 is simply small and printable. In production the same five roles are filled by large random field elements (and, on the FFT engine used throughout this installment, the constraint points are roots of unity instead of `{0, …, n−1}` — but the rule is the same: `τ` must not land on the domain).
 
 > **The CRS vs. the SRS.** The SRS is the *power table* (`τ^i·G1`, `τ^i·G2`) — it lets the prover evaluate arbitrary polynomials at `τ`. The CRS *fixed points* are the *anchor points* (`α·G1`, `β·G2`, `γ·G2`, `δ·G2`) — they encode the mixed scalars that tie the proof to the specific circuit. In a production trusted setup, the SRS is universal (can be reused for many circuits), while the CRS fixed points are circuit-specific because they depend on `α`, `β`, `γ`, `δ`.
 
 ### The ceremony in our repository
 
-The trusted-setup ceremony lives in the standalone [`clis/trusted-setup`](https://github.com/cardano-foundation/bls/blob/main/clis/trusted-setup/) crate (the `trusted_setup` library plus the `trusted-setup` CLI). Proof generation, verification, and verifying-key export live in the separate `groth16` CLI (`clis/groth16`). This split is deliberate: the ceremony is a one-time, circuit-lifecycle operation, while proving/verifying is what happens at runtime. The crate exposes the ceremony core as a reusable library with the modules `r1cs`, `qap`, `engine`, `ceremony`, `phase2`, `ptau`, `circom_adapter`, `prover`, and `cmd`; the `groth16-prover` library re-exports these modules.
+The trusted-setup ceremony lives in the standalone [`clis/trusted-setup`](https://github.com/cardano-foundation/bls/blob/main/clis/trusted-setup/) crate (the `trusted_setup` library plus the `trusted-setup` CLI). Proof generation, verification, and verifying-key export live in the separate `groth16` CLI (`clis/groth16`). This split is deliberate: the ceremony is a one-time, circuit-lifecycle operation, while proving/verifying is what happens at runtime. The crate exposes the ceremony core as a reusable library with the modules `r1cs`, `qap`, `engine`, `lagrange`, `ceremony`, `phase2`, `ptau`, `circom_adapter`, `prover`, and `cmd`; the `groth16-prover` library re-exports the proof-system modules (`r1cs`, `qap`, `engine`, `ceremony`, `phase2`, `ptau`, `circom_adapter`, `prover`) so downstream crates need only one dependency.
 
 #### `ceremony-dev` — the single-party dev ceremony
 
 ```bash
 cd clis/trusted-setup
-cargo build --release
+cargo build --release   # binary: ./target/release/trusted-setup
 
-trusted-setup ceremony-dev \
-  --circuit circuit.r1cs \
-  --proving-key circuit.pk \
-  --verifying-key circuit.vk
+./target/release/trusted-setup ceremony-dev \
+  --circuit ../../circom/SumOfProducts/sum_of_products.r1cs \
+  --proving-key /tmp/circuit.pk \
+  --verifying-key /tmp/circuit.vk
 ```
 
-A single-party ceremony that generates fixed local scalars deterministically (for debugging) or local randomness (for benchmarking), evaluates the QAP polynomials, and writes a `FullProvingKey` (group elements only — no scalars survive). It is fast (milliseconds) and insecure — which is exactly what Installment 1 needed for reproducible printouts, and what CI needs for cheap roundtrips.
+A single-party ceremony: it draws the five scalars from fresh local randomness (so two runs produce different keys), evaluates the QAP polynomials at `τ`, embeds everything in curve points, and writes a `FullProvingKey` (group elements only — no scalars survive serialization). It is fast (~0.1 s on the toy circuit) and insecure — one machine held all five scalars — which is exactly what tests and CI need for cheap roundtrips through the real key format. (For bit-for-bit reproducible printouts, Installment 1's `print_*` binaries use the fixed scalars from the table above instead.)
 
 Two flags matter when we move to production-sized circuits:
 
@@ -1505,10 +1509,10 @@ Two flags matter when we move to production-sized circuits:
 - `--h-scalar` — use h-query scalar compression (Implementation 7). Stores a single scalar `delta_inv * T(tau)` instead of the full `h_query` G1 vector, cutting proving-key size and eliminating the h MSM.
 
 ```bash
-trusted-setup ceremony-dev \
-  --circuit circuit.r1cs \
-  --proving-key circuit.pk \
-  --verifying-key circuit.vk \
+./target/release/trusted-setup ceremony-dev \
+  --circuit ../../circom/SumOfProducts/sum_of_products.r1cs \
+  --proving-key /tmp/circuit.pk \
+  --verifying-key /tmp/circuit.vk \
   --sparse \
   --h-scalar
 ```
@@ -1536,7 +1540,7 @@ $G verify --proof /tmp/sop.proof --public /tmp/sop.pub --verifying-key /tmp/sop.
 
 Observed (release binaries, this machine): `14 wires / 5 constraints`, proving key `9.8K` (uncompressed), verifying key `2.0K`, proof `192 B`, public input `48 B`, verify `VALID`. (The `ceremony-dev` scalars are dev-only; production uses `phase2` below.)
 
-#### `phase2` — the production MPC ceremony
+### `phase2` — the production MPC ceremony
 
 The production ceremony is a **multi-party Phase-2 ceremony** that reuses a publicly verified Phase-1 SRS (e.g. the **Perpetual Powers of Tau**). Each participant contributes randomness locally; the coordinator is just a passive file host. The workflow is split into four subcommands:
 
@@ -1561,35 +1565,35 @@ flowchart LR
     V --> FIN["phase2 finalize<br/>circuit.pk · circuit.vk"]
 ```
 
+You need a Phase-1 `.ptau` to start from. A real ceremony downloads a Perpetual Powers of Tau transcript; for trying the workflow locally, this repository ships a small test SRS at `clis/trusted-setup/test_data/pot4_final.ptau` (2⁴ powers — enough for the toy circuits in this repo), which is what the commands below use. Run from the repository root:
+
 ```bash
-# 1. Initialize from universal SRS
-trusted-setup phase2 new \
-  --circuit circuit.r1cs \
-  --srs universal.ptau \
-  --zkey circuit_0000.zkey
+TS=clis/trusted-setup/target/release/trusted-setup
+CIR=circom/SumOfProducts/sum_of_products.r1cs
+SRS=clis/trusted-setup/test_data/pot4_final.ptau   # test-only Phase-1 SRS
+
+# 1. Initialize from the universal SRS
+$TS phase2 new --circuit $CIR --srs $SRS --zkey /tmp/circuit_0000.zkey
 
 # 2. Participants contribute sequentially (each independently, in turn)
-trusted-setup phase2 contribute \
-  --zkey-in circuit_0000.zkey \
-  --zkey-out circuit_0001.zkey \
-  --name "Alice"
+$TS phase2 contribute --zkey-in /tmp/circuit_0000.zkey \
+  --zkey-out /tmp/circuit_0001.zkey --name "Alice"
 
-trusted-setup phase2 contribute \
-  --zkey-in circuit_0001.zkey \
-  --zkey-out circuit_final.zkey \
-  --name "Bob"
+$TS phase2 contribute --zkey-in /tmp/circuit_0001.zkey \
+  --zkey-out /tmp/circuit_final.zkey --name "Bob"
 
-# 3. Verify the accumulator
-trusted-setup phase2 verify --zkey circuit_final.zkey
+# 3. Verify the accumulator (anyone can check)
+$TS phase2 verify --zkey /tmp/circuit_final.zkey
+# -> Accumulator is valid. All 2 contribution(s) passed verification.
 
 # 4. Finalize to .pk / .vk
-trusted-setup phase2 finalize \
-  --zkey circuit_final.zkey \
-  --proving-key circuit.pk \
-  --verifying-key circuit.vk
+$TS phase2 finalize --zkey /tmp/circuit_final.zkey \
+  --proving-key /tmp/circuit.pk --verifying-key /tmp/circuit.vk
 ```
 
-**Why this is secure.** The power table `τⁱ·G1`, `τⁱ·G2` is a Phase-1 (universal) artifact produced by a public ceremony such as PPoT, where `τ` cannot be reconstructed as long as one contributor was honest. Phase 2 then *locks* that universal SRS to a specific circuit's QAP. The scalars never exist in one place at one time: each `contribute` step re-randomizes the accumulator under the previous participant's randomness, and `verify` checks that each contribution was valid without learning any secret. If the finalize production uses random scalars and every raw scalar is destroyed, the 1-of-N guarantee from [The ceremony intuition](#the-ceremony-intuition-1-of-n-trust) holds.
+Observed on this machine: `new` reports `Loaded SRS: power 4 (max 31 G1 points, 16 G2 points)` and `Variables: 14 (public: 2), Constraints: 8` — the FFT engine pads the 5 constraints to a domain of 8. The finalized `circuit.pk` is the same `FullProvingKey` format the dev ceremony produced, so the loop closes: `groth16 prove` + `groth16 verify` against it return `VALID`.
+
+**Why this is secure.** The power table `τⁱ·G1`, `τⁱ·G2` is a Phase-1 (universal) artifact produced by a public ceremony such as PPoT, where `τ` cannot be reconstructed as long as one contributor was honest. Phase 2 then *locks* that universal SRS to a specific circuit's QAP. The scalars never exist in one place at one time: `new` seeds the accumulator under fresh local randomness, each `contribute` multiplies the circuit-specific `δ` by the participant's own fresh random scalar and attaches a Schnorr-like *ratio proof* that the update was performed correctly, and `verify` re-checks every ratio proof in the chain without learning any secret. The final `δ` is the product of all contributions — unknowable as long as at least one participant honestly destroyed their scalar — which is exactly the 1-of-N guarantee from [The ceremony intuition](#the-ceremony-intuition-1-of-n-trust).
 
 The `.pk` / `.vk` files produced by `ceremony-dev` or `phase2 finalize` are consumed by the `groth16` CLI (`prove` / `verify` / `export-vk`) and by the on-chain Aiken verifiers; both key formats are auto-detected on load (`FullProvingKey` uses the fast MSM prover path; the deprecated legacy `ProvingKey`, from the old `ceremony` command, falls back to the scalar-based prover path).
 
