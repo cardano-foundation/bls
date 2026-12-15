@@ -210,13 +210,13 @@ The same polynomial, two passports, and the price of each operation in each one:
 ```mermaid
 flowchart LR
     subgraph coef["coefficient form"]
-        C["P x = c0 + c1*x + c2*x^2 + ..."]
+        C["P x = c0 + c1 x + c2 x2 + ..."]
     end
     subgraph eval["evaluation form"]
         E["values P x0, P x1, ..., P xN-1"]
     end
     C <-->|"FFT / inverse FFT"| E
-    C -->|"schoolbook multiply"| SLOW["cost O n^2"]
+    C -->|"schoolbook multiply"| SLOW["cost O n squared"]
     E -->|"pointwise multiply"| FAST["cost O n"]
 ```
 
@@ -481,7 +481,7 @@ flowchart TD
     PASS --> BUCKET["drop each point into bucket d<br/>1 point-add per point per window"]
     BUCKET --> RUNSUM["combine the 16 buckets with a running sum<br/>16 adds per window, not 16 ladders"]
     RUNSUM --> SHIFT["shift the place value up by c bits<br/>and fold into the result"]
-    SHIFT --> OUT["one batched result: sum of a_i * P_i"]
+    SHIFT --> OUT["one batched result: sum of a_i x P_i"]
 ```
 
 Every window adds each point to exactly one bucket, and the windows quickly shift together — no point ever walks a full 255-step ladder alone.
@@ -1216,11 +1216,11 @@ let h_commitment = G1Affine::generator() * (h_scalar * h_tau);
 ```mermaid
 flowchart LR
     subgraph MSM_PATH["legacy: full h_query MSM"]
-        H_COEFFS["h_coeffs 0..4M"] --> MSM["MSM over h_query and h_coeffs<br/>~163 s at Ed25519"]
+        H_COEFFS["h_coeffs 0..4M"] --> MSM["MSM over h_query and h_coeffs<br/>about 163 s at Ed25519"]
     end
     subgraph SCALAR_PATH["fast path: one scalar mul"]
         H_POLY["h x polynomial"] --> EVAL["evaluate h at tau"]
-        EVAL --> MUL["g1 * h_scalar * h tau<br/>~microseconds"]
+        EVAL --> MUL["g1 times h_scalar times h at tau<br/>microseconds"]
     end
 ```
 
