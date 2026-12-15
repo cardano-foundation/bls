@@ -1900,49 +1900,121 @@ One last word before we leave Nova. **Transparent is an endpoint for *setup*, no
 
 ## E2E: zkVMs (OpenVM and Jolt) — the no-circuit alternative
 
-The systems above all start from an R1CS/circuit. zkVMs flip that: compile a normal Rust program, prove its execution. Both in-tree zkVMs prove the same statement as the Circom reference — knowledge of a 96-byte Cardano master `XPrv` that derives the payment public key at `m/1852H/1815H/0H/0/0` (BIP32-Ed25519 / CIP-1852). Public output (both): `63658c2ec89f2fc978bd99c4ee00c6057d6a5b0baa29dc9d62beb4c5e511862c`.
+The systems above all start from an R1CS/circuit. zkVMs flip that: you write a normal Rust program, compile it to a VM target, and prove its execution. No circuit, no witness generator, no ceremony.
 
-### OpenVM (RV32IM, STARK + Halo2/BN254 app proof)
+The trade-off is visible in the numbers below: setup is simpler, but proofs are larger and proving is heavier than Groth16 for the same statement.
+
+> **Prereqs:** OpenVM examples need `cargo-openvm` (`cargo openvm --version`, v2.x) and the OpenVM toolchain; Jolt examples use the pinned Rust toolchain from each project (`rust-toolchain.toml`). See [`zkVM/README.md`](../zkVM/README.md) for setup.
+
+> **What each command means (so the logs make sense):**
+> - `cargo run` (host execution) — runs the guest logic as a normal program to sanity-check the answer. It does **not** produce a proof.
+> - `cargo openvm build && cargo openvm keygen` — compiles the guest to the OpenVM target and generates proving/verifying keys for that compiled program.
+> - `cargo openvm prove app ...` — executes the guest and produces an app proof.
+> - `cargo openvm verify app` — verifies that proof against the app verifying key.
+> - Jolt's single `cargo run --release` does the whole flow in one binary: preprocess, prove, verify, and (in our examples) check the expected output.
+
+### 1) Same statement as Groth16: SumOfProducts
+
+To compare apples to apples, both zkVMs prove the same statement as the tutorial circuit (`circom/SumOfProducts`): the prover knows secret factors `[1,2,3,4,5,6,7,8]` whose sum of products is `100`.
+
+- **Private input:** the 8 factors.
+- **Public output:** `100` (the value the verifier learns/checks).
+
+#### OpenVM (RV32IM)
+
+Project: [`zkVM/openvm/sum-of-products/`](../zkVM/openvm/sum-of-products). The guest reads 64 bytes (eight `u64` values, little-endian) and reveals the result as 32 bytes.
+
+```bash
+cd zkVM/openvm/sum-of-products
+
+# 1. Host execution only (no proof) — quick sanity check
+printf '{"input":["0101000000000000000200000000000000030000000000000004000000000000000500000000000000060000000000000007000000000000000800000000000000"]}' > /tmp/sop_openvm.json
+cargo openvm run --input /tmp/sop_openvm.json
+# out = 100
+
+# 2. Build + keygen, then prove + verify
+cargo openvm build && cargo openvm keygen
+cargo openvm prove app --input /tmp/sop_openvm.json
+cargo openvm verify app
+```
+
+OpenVM expects the input as JSON: `{"input":["01<hex>"]}`. The `01` prefix means "raw bytes" (the 64-byte little-endian encoding of `[1,2,3,4,5,6,7,8]`).
+
+Measured on this machine: proof verifies (`Proof verified successfully!`), app proof **~524 KiB** (`536634` bytes).
+
+#### Jolt (RV64IMAC, Dory/BN254)
+
+Project: [`zkVM/jolt/sum-of-products/`](../zkVM/jolt/sum-of-products). The factors are passed as `jolt::UntrustedAdvice<[u64; 8]>` (private advice — not part of the public statement), and the function returns `100` as the public output.
+
+```bash
+cd zkVM/jolt/sum-of-products
+cargo run --release    # preprocess + prove + verify + fixture check
+```
+
+Measured on this machine: preprocessing **~5.6 s**, prove **~6.0 s**, verify **~0.55 s**, proof **~63.8 KiB** (`/tmp/jolt-sop.proof`), output `out = 100 (fixture OK)`.
+
+#### What the comparison shows
+
+| | Groth16 (this tutorial) | OpenVM (SumOfProducts) | Jolt (SumOfProducts) |
+|---|---:|---:|---:|
+| Private / public | factors private, `out` public | factors in guest input, `out` revealed | factors = private advice, `out` = public output |
+| Proof size | **192 B** (+ public inputs) | **~524 KiB** | **~63.8 KiB** |
+| Setup / ceremony | circuit-specific trusted setup | program keys (`keygen`) | preprocessing (transparent) |
+| Proving | ms-scale for this toy | app prove+verify succeeded on this machine | ~6 s prove on this machine |
+
+The point is not that zkVMs are "worse" — it is that they buy a different thing: you wrote Rust instead of a circuit. For tiny statements, Groth16's proof size wins by orders of magnitude; for arbitrary programs, zkVMs win on developer effort.
+
+### 2) Larger example: Cardano key ownership
+
+Both in-tree zkVMs also prove the Cardano ownership statement — knowledge of a 96-byte master `XPrv` that derives the payment public key at `m/1852H/1815H/0H/0/0` (BIP32-Ed25519 / CIP-1852). Public output (both): `63658c2ec89f2fc978bd99c4ee00c6057d6a5b0baa29dc9d62beb4c5e511862c`.
+
+#### OpenVM (RV32IM, STARK + Halo2/BN254 app proof)
 
 Project: [`zkVM/openvm/cardano-key-ownership-strong/`](../zkVM/openvm/cardano-key-ownership-strong).
 
 ```bash
 cd zkVM/openvm/cardano-key-ownership-strong
-cargo run                              # host execution / fixture check (<1 s)
+cargo run                              # host execution / fixture check (no proof)
 cargo openvm build && cargo openvm keygen
-echo '"000102...5f"' > /tmp/strong_master.json    # 96-byte master hex
+
+# 96-byte master XPrv as raw bytes (01 prefix), passed as JSON:
+echo '{"input":["01000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f"]}' > /tmp/strong_master.json
 cargo openvm prove app --input /tmp/strong_master.json
 cargo openvm verify app
 ```
 
-Measured (README, AMD Ryzen 9 9950X3D): build ~26 s, prove **~20.8 min**, **702 KiB** app proof, 3,255,938 instructions, output matches fixture.
+Measured (README, AMD Ryzen 9 9950X3D): build ~26 s, prove **~20.8 min**, **~702 KiB** app proof, 3,255,938 instructions, output matches fixture.
 
-### Jolt (RV64IMAC, Dory/BN254)
+#### Jolt (RV64IMAC, Dory/BN254)
 
 Project: [`zkVM/jolt/cardano-key-ownership-strong/`](../zkVM/jolt/cardano-key-ownership-strong).
 
 ```bash
 cd zkVM/jolt/cardano-key-ownership-strong
-cargo run --release    # build + preprocess + prove + verify + fixture check
+cargo run --release    # preprocess + prove + verify + fixture check
 ```
 
-Measured (same host): preprocessing **~80 s**, prove **~267 s**, verify **~1.05 s**, proof **~88.9 KiB**, total **~4.5 min**, output matches fixture.
+Measured (README, same host): preprocessing **~80 s**, prove **~267 s**, verify **~1.05 s**, proof **~88.9 KiB**, total **~4.5 min**, output matches fixture.
 
-### Aiken/UPLC inside a zkVM (both)
+### 3) Aiken/UPLC inside a zkVM (both)
 
-`zkVM/` also runs real Aiken-compiled `.flat` UPLC programs inside the guest (no_std evaluator) — see [`zkVM/E2E_DEMO.md`](../zkVM/E2E_DEMO.md) and [`zkVM/e2e-examples/`](../zkVM/e2e-examples/):
+`zkVM/` also runs real Aiken-compiled `.flat` UPLC programs inside the guest (a `no_std` evaluator). This means the thing being proved is an actual on-chain program's execution — see [`zkVM/E2E_DEMO.md`](../zkVM/E2E_DEMO.md) and [`zkVM/e2e-examples/`](../zkVM/e2e-examples/).
 
 ```bash
-# OpenVM (hello_hash UPLC)
+# OpenVM (hello_hash UPLC) — host run only, prints the resulting hash
 cd zkVM/openvm/hello-aiken
 cargo run --bin uplc -- ../../hello-world/hello_hash.flat --data-bytes 48656c6c6f2c20776f726c6421
+# UPLC output sha256 = 315f5bdb76d078c43b8ac0064e4a0164612b1fce77c869345bfc94c75894edd3
 
-# Jolt (hello_hash UPLC)
+# Jolt (hello_hash UPLC) — full preprocess + prove + verify
 cd zkVM/jolt/hello-aiken
 cargo run --release --bin uplc -- ../../hello-world/hello_hash.flat --data-bytes 48656c6c6f2c20776f726c6421
+# output (hex): 315f5bdb76d078c43b8ac0064e4a0164612b1fce77c869345bfc94c75894edd3
 ```
 
-Trade-off: no circuit/ceremony and arbitrary Rust, but larger proofs and (today) no native Cardano verifier — a BN254→BLS12-381 wrap is needed for on-chain use (`zkVM/onchain/`).
+The Jolt command proves the UPLC evaluation (not just a host run): expect preprocessing/proving time on the order of minutes, and a proof written to `/tmp/jolt-uplc-hello-aiken.proof`.
+
+Trade-off: no circuit/ceremony and you can prove arbitrary Rust/UPLC, but proofs are much larger than Groth16 and (today) there is no native Cardano verifier — a BN254→BLS12-381 wrap is needed for on-chain use (`zkVM/onchain/`).
 
 ---
 
