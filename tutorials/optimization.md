@@ -2048,15 +2048,15 @@ Everything so far lives in the *pairing family*: proofs measured in bytes, verif
 
 ### The comparison table
 
-> **Reading the numbers.** Groth16/Nova/OpenVM/Jolt rows are measured in this repo (or documented with the stated host/circuit); other rows are representative published ranges for a comparable (~1.97M-constraint) statement — orders of magnitude, not benchmarks.
+> **Reading the numbers.** Groth16/Nova rows are measured/documented in this repo (or stated refs). OpenVM/Jolt rows include the SumOfProducts numbers measured on this machine (same statement as the tutorial circuit) plus the larger key-ownership numbers from the zkVM READMEs (AMD Ryzen 9 9950X3D). Other rows are representative published ranges for a comparable (~1.97M-constraint) statement — orders of magnitude, not benchmarks.
 
-| Approach | Trusted setup | Proof / artifact size | Verification (shape) | Prover cost (reported) | ZK | Post-quantum | Cardano on-chain path |
+| Approach | Trusted setup | Proof / artifact size | Verification (shape) | Prover cost (reported / measured) | ZK | Post-quantum | Cardano on-chain path |
 |---|---|---:|---|---:|---|---|---|
-| **Groth16 (Impl 7)** | MPC ceremony, per circuit | **192 B** + public inputs | **1 pairing** (constant) | ~1.7 min (1.97M-constraint ownership) | No | No | Native (Aiken Groth16) |
+| **Groth16 (Impl 7)** | MPC ceremony, per circuit | **192 B** + public inputs | **1 pairing** (constant) | SumOfProducts: ms-scale; key-ownership: ~1.7 min (1.97M-constraint, ref) | No | No | Native (Aiken Groth16) |
 | **Nova Impl 9 (NIFS + Groth16 compression)** | **one-time, compression circuit only** | Groth16 proof + NIFS bundle (O(step); ~312 KiB / 255×7724) | **1 pairing** + commitment/state checks | ~185 ms/step fold (7.7K) + 1 Groth16 compress | No | No | Native pairing path |
 | **Nova Impl 10/11 (transparent / slim)** | **none** | ~318 KiB (sumcheck) / **~1.5 KiB** (slim), constant | sumcheck + hash-PC, **pairing-free** | ~8 s compress (7.7K×255, slim) | Yes | No (DL; sumcheck is IT) | Pairing-free (Aiken slim verifier) |
-| **OpenVM zkVM (RV32IM, STARK+Halo2/BN254)** | none | **702 KiB** app proof (strong) | zkVM/STARK verify; no native Aiken verifier | **~20.8 min** (3.26M instr) | program-dependent | partial (STARK) / depends | needs BN254→BLS12-381 wrap |
-| **Jolt zkVM (RV64IMAC, Dory/BN254)** | none (reusable VM setup) | **~88.9 KiB** (strong) | ~1.05 s off-chain; no native Aiken verifier | **~4.5 min** total (267 s prove) | program-dependent | No (BN254/Dory) | needs BN254→BLS12-381 wrap |
+| **OpenVM zkVM (RV32IM, STARK+Halo2/BN254)** | none (program keygen) | **~524 KiB** (SumOfProducts, this machine) / **~702 KiB** (key-ownership, ref) | `verify app` / STARK verify; no native Aiken verifier | SumOfProducts: app prove+verify OK (this machine); key-ownership: **~20.8 min** prove (3.26M instr, ref) | program-dependent (outputs revealed) | partial (STARK) / depends | needs BN254→BLS12-381 wrap |
+| **Jolt zkVM (RV64IMAC, Dory/BN254)** | none (preprocessing) | **~63.8 KiB** (SumOfProducts, this machine) / **~88.9 KiB** (key-ownership, ref) | ~0.55 s verify (SumOfProducts, this machine) / ~1.05 s (key-ownership); no native Aiken verifier | SumOfProducts: 5.6 s preprocess + **6.0 s prove** (this machine); key-ownership: **267 s prove** (~4.5 min total, ref) | private advice supported (`UntrustedAdvice`) | No (BN254/Dory) | needs BN254→BLS12-381 wrap |
 | **nova-slim** | none | few KiB (slim) | pairing-free sumcheck | (see upstream) | Yes | **Yes** (lattice direction) | pairing-free |
 | **PLONK** | universal updatable SRS (once) | ~400–600 B | 1 pairing + MSM | (circuit-dependent) | Yes (variants) | No | pairing (if SRS-compatible) |
 | **Bulletproofs++** | none | ~1–3 KiB | inner-product walk, no pairing | (circuit-dependent) | Yes | No | no pairing, but DL + size |
